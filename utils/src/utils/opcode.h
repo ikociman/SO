@@ -1,0 +1,12 @@
+#ifndef OPCODE_H
+#define OPCODE_H
+
+typedef enum{
+    HANDSHAKE = 1,
+    OK = 2,
+    ERROR = 3,
+    WORKER = 4,
+    QUERY_CONTROL = 5
+} t_opcode;
+
+#endif // OPCODE_H
