@@ -1,6 +1,18 @@
-#include <utils/hello.h>
+#include "includes.h"
 
 int main(int argc, char* argv[]) {
-    saludar("master");
+    inicializar_configs();
+    int fd = iniciar_servidor(config->puerto);
+    pthread_t hilo_servidor;
+    if (pthread_create(&hilo_servidor, NULL, hilo_escucha, (void*)(intptr_t)fd) != 0){
+    	detener_ejecucion("Fallo la creacion del hilo de escuchas iniciar_servidor_master()");
+    }
+
+    // Lo que liberamos una vez ejecute todo
+    // Limpieza de memoria y cierre de conexiones, evitemos leaks entre todos
+    //  PD: lenguajes mas modernos y no esta momia tienen garbage collector!
+    pthread_join(hilo_servidor, NULL);
+    cerrar_servidor(fd);
+    free_configs();
     return 0;
 }
