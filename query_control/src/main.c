@@ -82,7 +82,6 @@ void enviar_handshake_query(char* path_query, int prioridad) {
     // Enviar paquete al Master
     int bytes_enviados = enviar_paquete(paquete, socket_master);
     if (!verifiacion_envio(bytes_enviados, socket_master, true, logger)) {
-        log_error(logger, "Error al enviar handshake al Master");
         buffer_destroy(buffer);
         free(paquete);
         cleanup_and_exit(EXIT_FAILURE);
@@ -153,19 +152,19 @@ void cleanup_and_exit(int exit_code) {
 //============================== FUNCIÓN PRINCIPAL ==============================
 int main(int argc, char *argv[])
 {
-    // 1. Validar argumentos
+    // Validar argumentos
     if (argc != 4) {
         printf("Uso: %s [archivo_config] [archivo_query] [prioridad]\n", argv[0]);
         return EXIT_FAILURE;
     }
 
-    // 2. Cargar configuración usando el path del primer argumento
+    // Cargar configuración usando el path del primer argumento
     if (!loadQueryControlConf(argv[1])) {
         fprintf(stderr, "No se pudo cargar la configuración desde %s\n", argv[1]);
         return EXIT_FAILURE;
     }
 
-    // 3. Crear logger
+    // Crear logger
     char* log_level_str = config_get_string_value(config, LOG_LEVEL);
     t_log_level log_level = log_level_from_string(log_level_str);
     

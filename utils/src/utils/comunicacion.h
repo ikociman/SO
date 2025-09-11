@@ -22,6 +22,7 @@ typedef struct{
 } t_paquete;
 
 // Funciones cliente-servidor
+int conectar_a_servidor(char* ip, int puerto); // Nos retorna el FD del cliente
 int iniciar_servidor(int puerto); // Nos retorna el FD
 void cerrar_servidor(int socket_servidor); // Cierra el servidor y libera recursos
 int obtener_fd_cliente(int socket_servidor); // Si soy el servidor utilzo esto para obtener el FD del cleinte

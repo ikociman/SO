@@ -1,6 +1,32 @@
 #include "comunicacion.h"
 #include <unistd.h>
 
+
+int conectar_a_servidor(char* ip, int puerto) {
+    struct addrinfo hints, *server_info;
+    
+    memset(&hints, 0, sizeof(hints));
+    hints.ai_family = AF_UNSPEC;
+    hints.ai_socktype = SOCK_STREAM;
+    
+    getaddrinfo(ip, string_itoa(puerto), &hints, &server_info);
+    
+    int socket_cliente = socket(server_info->ai_family, server_info->ai_socktype, server_info->ai_protocol);
+    if (socket_cliente == -1) {
+        freeaddrinfo(server_info);
+        return -1;
+    }
+    
+    if (connect(socket_cliente, server_info->ai_addr, server_info->ai_addrlen) != 0) {
+        close(socket_cliente);
+        freeaddrinfo(server_info);
+        return -1;
+    }
+    
+    freeaddrinfo(server_info);
+    return socket_cliente;
+}
+
 int iniciar_servidor(int puerto) {
     struct addrinfo hints, *servinfo;    
     memset(&hints, 0, sizeof(hints));
