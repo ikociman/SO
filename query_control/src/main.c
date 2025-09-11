@@ -182,10 +182,6 @@ int main(int argc, char *argv[])
 
     // Conectarse al Master
     socket_master = conectar_a_servidor(ip_master, puerto_master);
-    if (socket_master == -1) {
-        log_error(logger, "No se pudo conectar al Master en %s:%d", ip_master, puerto_master);
-        cleanup_and_exit(EXIT_FAILURE);
-    }
 
     // LOG OBLIGATORIO - Conexión exitosa
     log_info(logger, "## Conexión al Master exitosa. IP: %s, Puerto: %d", ip_master, puerto_master);
