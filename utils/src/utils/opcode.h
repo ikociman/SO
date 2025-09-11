@@ -6,7 +6,8 @@ typedef enum{
     OK = 2,
     ERROR = 3,
     WORKER = 4,
-    QUERY_CONTROL = 5
+    QUERY_CONTROL = 5,
+    TAM_BLOQUE = 6
 } t_opcode;
 
 #endif // OPCODE_H
