@@ -43,7 +43,6 @@ bool conectar_a_storage(void) {
 
 
     log_info(logger, "Tamanio de bloque recibido: %d", tam_bloque);
-    log_info(logger, "Tamanio de bloque recibido: %d", tam_bloque);
 
     return true;
 }
@@ -66,8 +65,6 @@ bool conectar_a_master(void) {
     
     paquete->codigo_operacion = WORKER;
 
-    paquete->codigo_operacion = WORKER;
-    
     // Crear buffer y agregar worker_id
     uint32_t buffer_size = sizeof(uint32_t) + strlen(worker_id) + 1;
     paquete->buffer = buffer_create(buffer_size);
