@@ -10,7 +10,7 @@ void* hilo_cliente(void* arg){
                 // Dentro del deserializado se elimina buffer! Mucho muy Importante
                 t_query_handshake* query_control = deserializar_query_handshake(buffer); 
                 ++PID; // Incrementar en 1 el Proces ID
-                log_info (logger, "## Se conecta un Query Control para ejecutar la Query <%s> con prioridad <%d> - Id asignado: <%d>. Nivel multiprocesamiento <%d>",query_control->path_query,query_control->prioridad, PID, procesadores);
+                log_info (logger, "## Se conecta un Query Control para ejecutar la Query %s con prioridad %d - Id asignado: %d. Nivel multiprocesamiento %d",query_control->path_query,query_control->prioridad, PID, procesadores);
                 int bytes_enviados = responder_ok(fd);
                 if(verifiacion_envio(bytes_enviados, fd, config->show_errors, logger)){
                     // Hacer lo que toque
@@ -23,7 +23,7 @@ void* hilo_cliente(void* arg){
                 t_buffer* buffer = recibir_buffer(fd, logger, config->show_errors);
                 t_worker_handshake* worker = deserializar_worker_handshake(buffer);
                 ++procesadores;
-                log_info (logger, "## Se conecta el Worker <%s> - Cantidad total de Workers: <%d>",worker->id,procesadores);
+                log_info (logger, "## Se conecta el Worker %s - Cantidad total de Workers: %d",worker->id,procesadores);
                 int bytes_enviados = responder_ok(fd);
                 if(verifiacion_envio(bytes_enviados, fd, config->show_errors, logger)){
                     // Hacer lo que toque
