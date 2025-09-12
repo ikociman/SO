@@ -46,6 +46,34 @@ bool conectar_a_storage(void) {
     
     buffer_destroy(paquete->buffer);
     free(paquete);
+
+    f (bytes <= 0) {
+        log_error(logger, "Error enviando handshake a Storage");
+        return false;
+    }
+
+    t_opcode respuesta = recibir_opcode(fd_storage);
+    if (respuesta != OK) {
+        log_error(logger, "Handshake rechazado por Storage");
+        return false;
+    }
+    log_info(logger, "Handshake aceptado por Storage");
+
+    respuesta = recibir_opcode(fd_storage);
+    if (respuesta != TAM_BLOQUE) {
+        log_error(logger, "No se recibió TAM_BLOQUE desde Storage");
+        return false;
+    }
+
+
+    if (recv(fd_storage, &tam_bloque, sizeof(int), MSG_WAITALL) <= 0) {
+        log_error(logger, "Error recibiendo tamaño de bloque");
+        return false;
+    }
+
+    log_info(logger, "Tamaño de bloque recibido: %d", tam_bloque);
+
+    return true;
     return true;
 
 }
