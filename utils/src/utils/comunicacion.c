@@ -276,3 +276,5 @@ t_paquete* crear_contexto_ejemplo(){
     buffer_add_string(paquete->buffer, 4, "Hola");
     return paquete;
 }
+
+

@@ -12,7 +12,7 @@ bool conectar_a_master();
 void procesar_queries_del_master();
 extern char* worker_id; 
 extern int fd_master;
-
+t_paquete* crear_paquete_vacio();
 
 
 #endif // SERVER_H
