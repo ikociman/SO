@@ -26,7 +26,7 @@ int conectar_a_servidor(char* ip, int puerto); // Nos retorna el FD del cliente
 int iniciar_servidor(int puerto); // Nos retorna el FD
 void cerrar_servidor(int socket_servidor); // Cierra el servidor y libera recursos
 int obtener_fd_cliente(int socket_servidor); // Si soy el servidor utilzo esto para obtener el FD del cleinte
-int recibir_opcode(int socket_cliente); // Con esto solo obtenemos el opcode
+t_opcode recibir_opcode(int fd); // Con esto solo obtenemos el opcode
 int responder_ok(int fd); // Atencion, esto solo envia el OPCODE! del otro lado solo esperas un int32_t con opcode y nada mas!
 int responder_error(int fd); // Atencion, esto solo envia el OPCODE! del otro lado solo esperas un int32_t con opcode y nada mas!
 bool verifiacion_envio(int bytes, int fd, bool show_error, t_log* logger); //Verificar si se enviaron los bytes
@@ -53,5 +53,16 @@ char *buffer_read_string(t_buffer *buffer, uint32_t *length);
 // Funciones para manejo de paquetes
 void procesar_paquete(t_paquete *paquete);
 t_paquete* crear_contexto_ejemplo(void);
+
+// Funciones para empaquetado
+t_paquete* crear_paquete(t_opcode opcode, t_buffer* buffer); // Vinculacion de OPCODE a buffer, dando como resultado el paquete
+void* serializar_paquete(t_paquete* paquete); // [codigo_operacion][size][stream/buffer] -> asi queda empaquetado
+int enviar_paquete(int fd, t_paquete* paquete);
+void eliminar_paquete(t_paquete* paquete);
+void crear_y_enviar_paquete(int fd, t_opcode opcode, t_buffer* buffer, t_log *logger);
+
+//Funcion handshake
+void handshake(int fd, t_opcode opcode, t_buffer* buffer, t_log *logger);
+void confrimar_handshake(int fd);
 
 #endif // COMUNICACION_H

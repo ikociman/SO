@@ -11,12 +11,12 @@ int conectar_a_servidor(char* ip, int puerto) {
     int socket_cliente = socket(server_info->ai_family, server_info->ai_socktype, server_info->ai_protocol);
     if (socket_cliente == -1) {
         freeaddrinfo(server_info);
-        detener_ejecucion("Error al crear socket conectar_a_servidor().");
+        detener_ejecucion("Error al crear socket conectar_a_servidor()");
     }    
     if (connect(socket_cliente, server_info->ai_addr, server_info->ai_addrlen) != 0) {
         close(socket_cliente);
         freeaddrinfo(server_info);
-        detener_ejecucion("Error en connexion con servidor: connect() en conectar_a_servidor().");
+        detener_ejecucion("Error en connexion con servidor: connect() en conectar_a_servidor()");
     }    
     freeaddrinfo(server_info);
     return socket_cliente;
@@ -35,10 +35,10 @@ int iniciar_servidor(int puerto) {
     if (bind(socket_servidor, servinfo->ai_addr, servinfo->ai_addrlen) != 0) {
         close(socket_servidor);
         freeaddrinfo(servinfo);
-        detener_ejecucion("No se pudo asociar el puerto a la IP.");
+        detener_ejecucion("No se pudo asociar el puerto a la IP");
     }    
     if (listen(socket_servidor, SOMAXCONN) != 0) {
-        detener_ejecucion("No se esta escuchando mediante el puerto socket.");
+        detener_ejecucion("No se esta escuchando mediante el puerto socket");
     }    
     freeaddrinfo(servinfo);    
     return socket_servidor;
@@ -61,13 +61,13 @@ int obtener_fd_cliente(int socket_servidor) {
     return socket_cliente;
 }
 
-int recibir_opcode(int socket_cliente){
-	int cod_op;
-	if(recv(socket_cliente, &cod_op, sizeof(int32_t), MSG_WAITALL) > 0){
+t_opcode recibir_opcode(int fd){
+	t_opcode cod_op;
+	if(recv(fd, &cod_op, sizeof(uint32_t), MSG_WAITALL) > 0){
 		return cod_op;
     }else{
-		close(socket_cliente);
-		return -1;
+		close(fd);
+		return ERROR;
 	}
 }
 
@@ -173,6 +173,66 @@ int buffer_read_int(t_buffer* buffer){
     return data;
 }
 
+void buffer_destroy(t_buffer *buffer) {
+    if (buffer) {
+        free(buffer->stream);
+        free(buffer);
+    }
+}
+
+t_paquete* crear_paquete(t_opcode opcode, t_buffer* buffer){
+	t_paquete* paquete = malloc(sizeof(t_paquete));
+	paquete->codigo_operacion = opcode;
+	paquete->buffer = buffer;
+	return paquete;
+}
+
+void* serializar_paquete(t_paquete* paquete){ // [codigo_operacion][size][stream]
+    void* a_enviar = malloc(paquete->buffer->size + sizeof(int) + sizeof(uint32_t));
+    int offset = 0;
+    memcpy(a_enviar + offset, &(paquete->codigo_operacion), sizeof(uint32_t));
+    offset += sizeof(int);
+    memcpy(a_enviar + offset, &(paquete->buffer->size), sizeof(uint32_t));
+    offset += sizeof(uint32_t);
+    memcpy(a_enviar + offset, paquete->buffer->stream, paquete->buffer->size);
+    return a_enviar;
+}
+
+int enviar_paquete(int fd, t_paquete* paquete){
+	void* paquete_serializado = serializar_paquete(paquete);
+	int bytes_enviados = send(fd, paquete_serializado, paquete->buffer->size + sizeof(int) + sizeof(uint32_t), 0);
+	free(paquete_serializado);
+	return bytes_enviados;
+}
+
+void crear_y_enviar_paquete(int fd, t_opcode opcode, t_buffer* buffer, t_log *logger){
+    t_paquete* paquete = crear_paquete(opcode, buffer);
+    if (!verifiacion_envio(enviar_paquete(fd, paquete), fd, false, logger)) {
+        eliminar_paquete(paquete); // Al eliminar paquete se elimina el buffer tambien 
+        detener_ejecucion("No se pudo enviar Handshake inicial a Master");
+    }
+    eliminar_paquete(paquete); // Al eliminar paquete se elimina el buffer tambien 
+}
+
+void eliminar_paquete(t_paquete* paquete){
+	buffer_destroy(paquete->buffer);
+	free(paquete);
+}
+
+// Funciones de Handshake
+void handshake(int fd, t_opcode opcode, t_buffer* buffer, t_log *logger){
+    // Esta funcion elimina automaticamente buffer y paquete, tambien controla errores
+    crear_y_enviar_paquete(fd, opcode, buffer, logger);
+    confrimar_handshake(fd);
+}
+
+void confrimar_handshake(int fd){
+    if(recibir_opcode(fd)!=OK){
+        detener_ejecucion("Handshake rechazado");
+    }
+}
+
+// Ejemplos
 void procesar_paquete(t_paquete *paquete) {
     // Resetear el offset del buffer para leer desde el inicio
     paquete->buffer->offset = 0;
@@ -197,13 +257,6 @@ void procesar_paquete(t_paquete *paquete) {
         default:
             printf("Código de operación desconocido: %u\n", paquete->codigo_operacion);
             break;
-    }
-}
-
-void buffer_destroy(t_buffer *buffer) {
-    if (buffer) {
-        free(buffer->stream);
-        free(buffer);
     }
 }
 
