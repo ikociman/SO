@@ -24,32 +24,29 @@ int enviar_paquete(t_paquete* paquete, int fd) {
 
 bool conectar_a_storage(void) {
     log_info(logger, "Conectando a Storage...");
-    
 
-    int fd_storage = conectar_a_servidor(config->ip_storage, config->puerto_storage);
+    fd_storage = conectar_a_servidor(config->ip_storage, config->puerto_storage);
     if (fd_storage == -1) {
         log_error(logger, "Error conectando a Storage");
         return false;
     }
-    
+
     log_info(logger, "Conectado a Storage exitosamente");
 
-    t_paquete* paquete = malloc(sizeof(t_paquete));
-    paquete->codigo_operacion = HANDSHAKE;
-    
-    uint32_t buffer_size = sizeof(uint32_t) + strlen(worker_id) + 1;
-    paquete->buffer = buffer_create(buffer_size);
-    buffer_add_string(paquete->buffer, strlen(worker_id) + 1, worker_id);
-    
-    int bytes = enviar_paquete(paquete, fd_storage);
-    
-    buffer_destroy(paquete->buffer);
-    free(paquete);
-
-    f (bytes <= 0) {
-        log_error(logger, "Error enviando handshake a Storage");
+    t_paquete* paquete = crear_paquete(HANDSHAKE);
+    if (!paquete) {
+        log_error(logger, "Error creando paquete de handshake");
         return false;
     }
+
+    buffer_add_string(paquete->buffer, strlen(worker_id) + 1, worker_id);
+
+    if (enviar_paquete(paquete, fd_storage) <= 0) {
+        log_error(logger, "Error enviando handshake a Storage");
+        destruir_paquete(paquete);
+        return false;
+    }
+    destruir_paquete(paquete);
 
     t_opcode respuesta = recibir_opcode(fd_storage);
     if (respuesta != OK) {
@@ -64,7 +61,6 @@ bool conectar_a_storage(void) {
         return false;
     }
 
-
     if (recv(fd_storage, &tam_bloque, sizeof(int), MSG_WAITALL) <= 0) {
         log_error(logger, "Error recibiendo tamaño de bloque");
         return false;
@@ -73,9 +69,7 @@ bool conectar_a_storage(void) {
     log_info(logger, "Tamaño de bloque recibido: %d", tam_bloque);
 
     return true;
-    return true;
 
-}
 
 bool conectar_a_master(void) {
     log_info(logger, "Conectando a Master...");
