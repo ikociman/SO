@@ -1,4 +1,3 @@
-
 #include <worker.h>
 
 int enviar_paquete(t_paquete* paquete, int fd) {
