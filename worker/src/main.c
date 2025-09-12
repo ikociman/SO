@@ -11,7 +11,7 @@ int main(int argc, char* argv[]) {
         printf("Uso: %s <archivo_config> <worker_id>\n", argv[0]);
         return 1;
     }
-    load_configs();
+    load_configs(argv[1]);
     //inicializar_worker(argv[1], argv[2]);
     worker_id = argv[2];
     // Worker->storage

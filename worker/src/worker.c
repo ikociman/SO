@@ -1,27 +1,7 @@
 
 #include <worker.h>
-
-int enviar_paquete(t_paquete* paquete, int fd) {
-    int bytes_enviados = 0;
-    int total_bytes = 0;
-    
-    // 1. Enviar el opcode
-    bytes_enviados = send(fd, &(paquete->codigo_operacion), sizeof(t_opcode), 0);
-    if (bytes_enviados <= 0) return -1;
-    total_bytes += bytes_enviados;
-    
-    // 2. Enviar el tamaño del buffer
-    bytes_enviados = send(fd, &(paquete->buffer->size), sizeof(uint32_t), 0);
-    if (bytes_enviados <= 0) return -1;
-    total_bytes += bytes_enviados;
-    
-    // 3. Enviar el contenido del buffer
-    bytes_enviados = send(fd, paquete->buffer->stream, paquete->buffer->size, 0);
-    if (bytes_enviados <= 0) return -1;
-    total_bytes += bytes_enviados;
-    
-    return total_bytes;
-}
+int fd_master,fd_storage;
+char* worker_id;
 
 bool conectar_a_storage(void) {
     log_info(logger, "Conectando a Storage...");
@@ -34,41 +14,33 @@ bool conectar_a_storage(void) {
 
     log_info(logger, "Conectado a Storage exitosamente");
 
-    t_buffer* buffer = buffer_create(0);
-    buffer_add_string(buffer, strlen(worker_id) + 1, worker_id);
-
-    t_paquete* paquete = crear_paquete(HANDSHAKE, buffer);
-
-    if (enviar_paquete(paquete, fd_storage) <= 0) {
-        log_error(logger, "Error enviando handshake a Storage");
-        destruir_paquete(paquete);
+    t_paquete* paquete = malloc(sizeof(t_paquete));
+    paquete->codigo_operacion = HANDSHAKE;
+    if (!paquete) {
+        log_error(logger, "Error creando paquete de handshake");
         return false;
     }
-    destruir_paquete(paquete);
-
+    buffer_add_string(paquete->buffer, strlen(worker_id) + 1, worker_id);
+    if (enviar_paquete(fd_storage,paquete ) <= 0) {
+        log_error(logger, "Error enviando handshake a Storage");
+        return false;
+    }
     t_opcode respuesta = recibir_opcode(fd_storage);
     if (respuesta != OK) {
         log_error(logger, "Handshake rechazado por Storage");
         return false;
     }
     log_info(logger, "Handshake aceptado por Storage");
-
     respuesta = recibir_opcode(fd_storage);
-    if (respuesta != TAM_BLOQUE) {
-        log_error(logger, "No se recibio TAM_BLOQUE desde Storage");
-        return false;
-    }
+    t_buffer *buffer = recibir_buffer(fd_storage,logger,false);
+    int tam_bloque = buffer_read_int(buffer);
 
-    if (recv(fd_storage, &tam_bloque, sizeof(int), MSG_WAITALL) <= 0) {
-        log_error(logger, "Error recibiendo tamanio de bloque");
-        return false;
-    }
 
     log_info(logger, "Tamanio de bloque recibido: %d", tam_bloque);
 
     return true;
-
 }
+
 
 
 
@@ -82,6 +54,7 @@ bool conectar_a_master(void) {
     }
 
     t_paquete* paquete = malloc(sizeof(t_paquete));
+    paquete->codigo_operacion = WORKER;
     
     paquete->codigo_operacion = WORKER;
 
@@ -91,20 +64,17 @@ bool conectar_a_master(void) {
     buffer_add_string(paquete->buffer, strlen(worker_id) + 1, worker_id);
     
     // Enviar handshake
-    int bytes = enviar_paquete(paquete, fd_master);
-
+    int bytes = enviar_paquete(fd_master,paquete);
+   // Recibir OPCODE
+    t_opcode respuesta = recibir_opcode(fd_master);
+    if (respuesta != OK) {
+    log_error(logger, "Error en el handshake");
+    return false;
+    }
     // Limpiar
     buffer_destroy(paquete->buffer);
     destruir_paquete(paquete);  
 
     log_info(logger, "Conectado a Master exitosamente");
     return true;
-}
-
-//Nueva funcion no se si va a quedar
-t_paquete* crear_paquete_vacio(t_opcode opcode) {
-    t_paquete* paquete = malloc(sizeof(t_paquete));
-    paquete->codigo_operacion = opcode;
-    paquete->buffer = buffer_create(0); // buffer vacio
-    return paquete;
 }

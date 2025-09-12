@@ -3,15 +3,16 @@
 t_cnf* config;
 t_log* logger;
 
-void load_configs(){
-    t_config* cnf = config_create("worker.config");
+void load_configs(char* configs){
+    t_config* cnf = config_create(configs);
     
     if(cnf == NULL){
         detener_ejecucion("No se pudo cargar el archivo de configuración del worker Asegurate estar ejecutando dentro de la carpeta worker con ./bin/worker ...");        
     }
 
     config = malloc(sizeof(t_cnf));
-
+    config-> ip_master = strdup(config_get_string_value(cnf,"IP_MASTER"));
+    config-> ip_storage = strdup(config_get_string_value(cnf,"IP_STORAGE"));
     config->puerto_master = config_get_int_value(cnf, "PUERTO_MASTER");
     config->puerto_storage = config_get_int_value(cnf, "PUERTO_STORAGE");
     config->tam_memoria = config_get_int_value(cnf, "TAM_MEMORIA");

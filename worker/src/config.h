@@ -18,7 +18,7 @@ typedef struct {
 extern t_cnf* config;
 extern t_log* logger;
 
-void load_configs(void);
+void load_configs(char*);
 
 void free_configs();
 
