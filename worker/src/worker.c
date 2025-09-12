@@ -33,13 +33,10 @@ bool conectar_a_storage(void) {
 
     log_info(logger, "Conectado a Storage exitosamente");
 
-    t_paquete* paquete = crear_paquete(HANDSHAKE);
-    if (!paquete) {
-        log_error(logger, "Error creando paquete de handshake");
-        return false;
-    }
+    t_buffer* buffer = buffer_create(0);
+    buffer_add_string(buffer, strlen(worker_id) + 1, worker_id);
 
-    buffer_add_string(paquete->buffer, strlen(worker_id) + 1, worker_id);
+    t_paquete* paquete = crear_paquete(HANDSHAKE, buffer);
 
     if (enviar_paquete(paquete, fd_storage) <= 0) {
         log_error(logger, "Error enviando handshake a Storage");
@@ -57,18 +54,21 @@ bool conectar_a_storage(void) {
 
     respuesta = recibir_opcode(fd_storage);
     if (respuesta != TAM_BLOQUE) {
-        log_error(logger, "No se recibió TAM_BLOQUE desde Storage");
+        log_error(logger, "No se recibio TAM_BLOQUE desde Storage");
         return false;
     }
 
     if (recv(fd_storage, &tam_bloque, sizeof(int), MSG_WAITALL) <= 0) {
-        log_error(logger, "Error recibiendo tamaño de bloque");
+        log_error(logger, "Error recibiendo tamanio de bloque");
         return false;
     }
 
-    log_info(logger, "Tamaño de bloque recibido: %d", tam_bloque);
+    log_info(logger, "Tamanio de bloque recibido: %d", tam_bloque);
 
     return true;
+
+}
+
 
 
 bool conectar_a_master(void) {
@@ -81,8 +81,9 @@ bool conectar_a_master(void) {
     }
 
     t_paquete* paquete = malloc(sizeof(t_paquete));
-    paquete->codigo_operacion = HANDSHAKE;
     
+    paquete->codigo_operacion = WORKER;
+
     // Crear buffer y agregar worker_id
     uint32_t buffer_size = sizeof(uint32_t) + strlen(worker_id) + 1;
     paquete->buffer = buffer_create(buffer_size);
@@ -90,11 +91,19 @@ bool conectar_a_master(void) {
     
     // Enviar handshake
     int bytes = enviar_paquete(paquete, fd_master);
-    
+
     // Limpiar
     buffer_destroy(paquete->buffer);
-    free(paquete);
-    
+    destruir_paquete(paquete);  
+
     log_info(logger, "Conectado a Master exitosamente");
     return true;
+}
+
+//Nueva funcion no se si va a quedar
+t_paquete* crear_paquete_vacio(t_opcode opcode) {
+    t_paquete* paquete = malloc(sizeof(t_paquete));
+    paquete->codigo_operacion = opcode;
+    paquete->buffer = buffer_create(0); // buffer vacio
+    return paquete;
 }
