@@ -22,7 +22,7 @@ void* hilo_cliente(void* arg){
     log_debug(logger, "esperando opcode");
     t_opcode opcode = recibir_opcode(fd);
     switch (opcode) {
-        case WORKER:{
+        case HANDSHAKE:{
             t_buffer* buffer = recibir_buffer(fd, logger, true);
                 t_worker_handshake* worker = deserializar_worker_handshake(buffer);
                 ++procesadores;
@@ -50,6 +50,10 @@ int enviar_tamanio_bloque(int fd){
 
     buffer_add_int(buffer, tamanio_bloque);
 
+    crear_y_enviar_paquete(fd, TAM_BLOQUE, buffer, logger);
+
+    log_debug(logger, "tamaño de bloque: %d enviado", tamanio_bloque);
+    /*
     t_paquete* paquete = malloc(sizeof(t_paquete));
     paquete->codigo_operacion = TAM_BLOQUE;
     paquete->buffer = buffer;
@@ -63,5 +67,5 @@ int enviar_tamanio_bloque(int fd){
         buffer_destroy(buffer);
         free(paquete);
         return 1;
-    }
+    }*/
 }

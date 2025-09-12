@@ -9,17 +9,3 @@ t_worker_handshake* deserializar_worker_handshake(t_buffer* buffer){ //Partiendo
     return worker;
 }
 
-int enviar_paquete(t_paquete* paquete, int socket_servidor) {
-    int bytes_enviados = 0;
-    
-    // Enviar opcode
-    bytes_enviados += send(socket_servidor, &(paquete->codigo_operacion), sizeof(uint32_t), 0);
-    
-    // Enviar tamaño del buffer
-    bytes_enviados += send(socket_servidor, &(paquete->buffer->size), sizeof(uint32_t), 0);
-    
-    // Enviar el contenido del buffer
-    bytes_enviados += send(socket_servidor, paquete->buffer->stream, paquete->buffer->size, 0);
-    
-    return bytes_enviados;
-}

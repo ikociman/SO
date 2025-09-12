@@ -1,6 +1,7 @@
+
 #include <worker.h>
 
-int enviar_paquete(t_paquete* paquete, int fd) {
+/*int enviar_paquete(t_paquete* paquete, int fd) {
     int bytes_enviados = 0;
     int total_bytes = 0;
     
@@ -20,12 +21,12 @@ int enviar_paquete(t_paquete* paquete, int fd) {
     total_bytes += bytes_enviados;
     
     return total_bytes;
-}
+}*/
 
 bool conectar_a_storage(void) {
     log_info(logger, "Conectando a Storage...");
 
-    fd_storage = conectar_a_servidor(config->ip_storage, config->puerto_storage);
+    int fd_storage = conectar_a_servidor(config->ip_storage, config->puerto_storage);
     if (fd_storage == -1) {
         log_error(logger, "Error conectando a Storage");
         return false;
@@ -33,20 +34,22 @@ bool conectar_a_storage(void) {
 
     log_info(logger, "Conectado a Storage exitosamente");
 
-    t_paquete* paquete = crear_paquete(HANDSHAKE);
+    uint32_t buffer_size = sizeof(uint32_t) + strlen(worker_id) + 1;
+    t_buffer* buffer = buffer_create(buffer_size);
+    buffer_add_string(buffer, strlen(worker_id) + 1, worker_id);
+
+    t_paquete* paquete = crear_paquete(HANDSHAKE, buffer);
     if (!paquete) {
         log_error(logger, "Error creando paquete de handshake");
         return false;
     }
 
-    buffer_add_string(paquete->buffer, strlen(worker_id) + 1, worker_id);
-
-    if (enviar_paquete(paquete, fd_storage) <= 0) {
+    if (enviar_paquete(fd_storage, paquete) <= 0) {
         log_error(logger, "Error enviando handshake a Storage");
-        destruir_paquete(paquete);
+        buffer_destroy(paquete->buffer);
         return false;
     }
-    destruir_paquete(paquete);
+    buffer_destroy(paquete->buffer);
 
     t_opcode respuesta = recibir_opcode(fd_storage);
     if (respuesta != OK) {
@@ -68,7 +71,7 @@ bool conectar_a_storage(void) {
 
     log_info(logger, "Tamaño de bloque recibido: %d", tam_bloque);
 
-    return true;
+    return true;}
 
 
 bool conectar_a_master(void) {
@@ -89,7 +92,7 @@ bool conectar_a_master(void) {
     buffer_add_string(paquete->buffer, strlen(worker_id) + 1, worker_id);
     
     // Enviar handshake
-    int bytes = enviar_paquete(paquete, fd_master);
+    int bytes = enviar_paquete(fd_master, paquete);
     
     // Limpiar
     buffer_destroy(paquete->buffer);
