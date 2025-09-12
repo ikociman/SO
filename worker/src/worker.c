@@ -1,4 +1,5 @@
 
+
 #include <worker.h>
 int fd_master,fd_storage;
 char* worker_id;
@@ -14,6 +15,12 @@ bool conectar_a_storage(void) {
 
     log_info(logger, "Conectado a Storage exitosamente");
 
+    t_buffer* buffer = buffer_create(0);
+    buffer_add_string(buffer, strlen(worker_id) + 1, worker_id);
+
+    t_paquete* paquete = crear_paquete(HANDSHAKE, buffer);
+
+    if (enviar_paquete(fd_storage,paquete) <= 0) {
     t_paquete* paquete = malloc(sizeof(t_paquete));
     paquete->codigo_operacion = HANDSHAKE;
     if (!paquete) {
@@ -31,15 +38,17 @@ bool conectar_a_storage(void) {
         return false;
     }
     log_info(logger, "Handshake aceptado por Storage");
-    respuesta = recibir_opcode(fd_storage);
     t_buffer *buffer = recibir_buffer(fd_storage,logger,false);
     int tam_bloque = buffer_read_int(buffer);
 
 
     log_info(logger, "Tamanio de bloque recibido: %d", tam_bloque);
+    log_info(logger, "Tamanio de bloque recibido: %d", tam_bloque);
 
     return true;
 }
+}
+
 
 
 
@@ -54,10 +63,11 @@ bool conectar_a_master(void) {
     }
 
     t_paquete* paquete = malloc(sizeof(t_paquete));
-    paquete->codigo_operacion = WORKER;
     
     paquete->codigo_operacion = WORKER;
 
+    paquete->codigo_operacion = WORKER;
+    
     // Crear buffer y agregar worker_id
     uint32_t buffer_size = sizeof(uint32_t) + strlen(worker_id) + 1;
     paquete->buffer = buffer_create(buffer_size);
@@ -73,8 +83,15 @@ bool conectar_a_master(void) {
     }
     // Limpiar
     buffer_destroy(paquete->buffer);
-    destruir_paquete(paquete);  
-
     log_info(logger, "Conectado a Master exitosamente");
     return true;
 }
+
+//Nueva funcion no se si va a quedar
+t_paquete* crear_paquete_vacio(t_opcode opcode) {
+    t_paquete* paquete = malloc(sizeof(t_paquete));
+    paquete->codigo_operacion = opcode;
+    paquete->buffer = buffer_create(0); // buffer vacio
+    return paquete;
+}
+
