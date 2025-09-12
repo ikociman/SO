@@ -63,7 +63,7 @@ int obtener_fd_cliente(int socket_servidor) {
 
 t_opcode recibir_opcode(int fd){
 	t_opcode cod_op;
-	if(recv(fd, &cod_op, sizeof(uint32_t), MSG_WAITALL) > 0){
+	if(recv(fd, &cod_op, sizeof(t_opcode), MSG_WAITALL) > 0){
 		return cod_op;
     }else{
 		close(fd);
@@ -86,14 +86,17 @@ t_buffer* recibir_buffer(int fd,  t_log* logger, bool show_error){
     return buffer;
 }
 
+int enviar_opcode(int fd, t_opcode opcode){
+    t_opcode op = opcode;
+    return send(fd, &op, sizeof(t_opcode), 0);
+}
+
 int responder_ok(int fd){
-    int32_t opcode = OK;
-    return send(fd, &opcode, sizeof(int32_t), 0);
+    return enviar_opcode(fd, OK);
 }
 
 int responder_error(int fd){
-    int32_t opcode = ERROR;
-    return send(fd, &opcode, sizeof(int32_t), 0);
+    return enviar_opcode(fd, ERROR);
 }
 
 bool verifiacion_envio(int bytes, int fd, bool show_error, t_log* logger){
@@ -190,7 +193,7 @@ t_paquete* crear_paquete(t_opcode opcode, t_buffer* buffer){
 void* serializar_paquete(t_paquete* paquete){ // [codigo_operacion][size][stream]
     void* a_enviar = malloc(paquete->buffer->size + sizeof(int) + sizeof(uint32_t));
     int offset = 0;
-    memcpy(a_enviar + offset, &(paquete->codigo_operacion), sizeof(uint32_t));
+    memcpy(a_enviar + offset, &(paquete->codigo_operacion), sizeof(t_opcode));
     offset += sizeof(int);
     memcpy(a_enviar + offset, &(paquete->buffer->size), sizeof(uint32_t));
     offset += sizeof(uint32_t);

@@ -2,7 +2,7 @@
 #include "utiles.h"
 #include <errno.h>
 
-void git(char* mensaje){
+void detener_ejecucion(char* mensaje){
     // Si errno es 0 (Success), es un error lógico, no del sistema
     if (errno == 0) {
         printf("[[ERROR]] %s\n", mensaje);

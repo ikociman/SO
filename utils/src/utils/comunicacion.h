@@ -27,6 +27,7 @@ int iniciar_servidor(int puerto); // Nos retorna el FD
 void cerrar_servidor(int socket_servidor); // Cierra el servidor y libera recursos
 int obtener_fd_cliente(int socket_servidor); // Si soy el servidor utilzo esto para obtener el FD del cleinte
 t_opcode recibir_opcode(int fd); // Con esto solo obtenemos el opcode
+int enviar_opcode(int fd, t_opcode opcode); // Enciar cualquier opcode
 int responder_ok(int fd); // Atencion, esto solo envia el OPCODE! del otro lado solo esperas un int32_t con opcode y nada mas!
 int responder_error(int fd); // Atencion, esto solo envia el OPCODE! del otro lado solo esperas un int32_t con opcode y nada mas!
 bool verifiacion_envio(int bytes, int fd, bool show_error, t_log* logger); //Verificar si se enviaron los bytes
