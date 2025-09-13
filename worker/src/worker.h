@@ -1,17 +1,42 @@
 
 #ifndef WORKER_H
 #define WORKER_H
+#include <includes.h>
 
-#include <utils/utiles.h>
-#include "config.h"
 
-void inicializar_worker();
-bool conectar_a_storage();
-bool conectar_a_master();
-void procesar_queries_del_master();
-extern char* worker_id; 
+// Estructura de configuración
+typedef struct {
+    char* ip_master;
+    int puerto_master;
+    char* ip_storage;
+    int puerto_storage;
+    int tam_memoria;
+    int retardo_memoria;
+    char* algoritmo_reemplazo;
+    char* path_queries;
+    char* log_level;
+} t_worker_config;
+
+// Variables globales
+extern t_log* logger;
+extern t_worker_config* config;
+extern char* worker_id;
 extern int fd_master;
-t_paquete* crear_paquete_vacio();
+extern int fd_storage;
+extern int tam_bloque;
+extern bool worker_activo;
 
+// configs.c
+t_worker_config* cargar_configuracion(char* path_config);
+void destruir_configuracion(t_worker_config* config);
 
-#endif // SERVER_H
+// worker_storage.c
+bool conectar_a_storage(void);
+void desconectar_de_storage(void);
+
+// worker_master.c
+bool conectar_a_master(void);
+void atender_master(void);
+void desconectar_de_master(void);
+
+#endif

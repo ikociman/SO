@@ -1,0 +1,58 @@
+#include <worker.h>
+#include <includes.h>
+
+bool conectar_a_storage(void) {
+    log_info(logger, "Conectando a Storage...");
+    
+    fd_storage = conectar_a_servidor(config->ip_storage, config->puerto_storage);
+    if (fd_storage == -1) {
+        log_error(logger, "Error conectando a Storage");
+        return false;
+    }
+    
+    log_info(logger, "## Conexión al Storage exitosa. IP: %s, Puerto: %d", 
+             config->ip_storage, config->puerto_storage);
+    
+    // Enviar handshake con worker_id
+    t_buffer* buffer = buffer_create(0);
+    buffer_add_string(buffer, strlen(worker_id) + 1, worker_id);
+    t_paquete* paquete = crear_paquete(HANDSHAKE, buffer);
+    
+    if (enviar_paquete(fd_storage, paquete) <= 0) {
+        log_error(logger, "Error enviando handshake a Storage");
+        free(paquete);
+        return false;
+    }
+   free(paquete);
+    
+    // Esperar confirmación
+    t_opcode respuesta = recibir_opcode(fd_storage);
+    if (respuesta != OK) {
+        log_error(logger, "Handshake rechazado por Storage");
+        return false;
+    }
+    log_info(logger, "Handshake aceptado por Storage");
+    
+    // Recibir tamaño de bloque
+    respuesta = recibir_opcode(fd_storage);
+    if (respuesta != TAM_BLOQUE) {
+        log_error(logger, "No se recibió TAM_BLOQUE desde Storage");
+        return false;
+    }
+    
+    if (recv(fd_storage, &tam_bloque, sizeof(int), MSG_WAITALL) <= 0) {
+        log_error(logger, "Error recibiendo tamaño de bloque");
+        return false;
+    }
+    
+    log_info(logger, "Tamaño de bloque recibido: %d", tam_bloque);
+    return true;
+}
+
+void desconectar_de_storage(void) {
+    if (fd_storage != -1) {
+        log_info(logger, "Desconectando de Storage...");
+        close(fd_storage);
+        fd_storage = -1;
+    }
+}
