@@ -11,6 +11,7 @@ typedef struct {
 } t_worker_handshake;
 
 typedef struct {
+    int query_id;
     char* nombre_file;
     char* tag;
 } t_file;

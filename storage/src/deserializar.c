@@ -9,3 +9,68 @@ t_worker_handshake* deserializar_worker_handshake(t_buffer* buffer){ //Partiendo
     return worker;
 }
 
+t_file* deserializar_file(t_buffer* buffer){
+    t_file* file = malloc(sizeof(t_file));
+
+    file->query_id = buffer_read_int(buffer);
+
+    uint32_t length1;
+    file->nombre_file = strdup(buffer_read_string(buffer, &length1));
+
+    uint32_t length2;
+    file->nombre_file = strdup(buffer_read_string(buffer, &length2));
+
+    return file;
+}
+
+t_truncar_file* deserializar_truncar_file(t_buffer* buffer){
+    t_truncar_file* truncar = malloc(sizeof(t_truncar_file));
+
+    truncar->file = deserializar_file(buffer);
+
+    truncar->tamanio = buffer_read_int(buffer);
+
+    return truncar;
+}
+
+t_tag_file* deserializar_tag_file(t_buffer* buffer){
+    t_tag_file* tag = malloc(sizeof(t_tag_file));
+
+    tag->file_origen = deserializar_file(buffer);
+
+    tag->file_nuevo = deserializar_file(buffer);
+
+    return tag;
+}
+
+t_write_bloque* deserializar_write_file(t_buffer* buffer){
+    t_write_bloque* write = malloc(sizeof(t_write_bloque));
+
+    write->file = deserializar_file(buffer);
+
+    write->base = buffer_read_int(buffer);
+
+    uint32_t length;
+    write->contenido = strdup(buffer_add_string(buffer, &length));
+
+    return write;
+}
+
+t_read_bloque* deserializar_read_bloque(t_buffer* buffer){
+    t_read_bloque* read = malloc(sizeof(t_read_bloque));
+
+    read->file = deserializar_file(buffer);
+
+    read->base = buffer_read_int(buffer);
+
+    read->tamanio = buffer_read_int(buffer);
+
+    return read;
+}
+
+void liberar_file(t_file* file){
+    free(file->nombre_file);
+    free(file->tag);
+    free(file);
+}
+
