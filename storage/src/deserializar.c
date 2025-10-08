@@ -51,7 +51,7 @@ t_write_bloque* deserializar_write_file(t_buffer* buffer){
     write->base = buffer_read_int(buffer);
 
     uint32_t length;
-    write->contenido = strdup(buffer_add_string(buffer, &length));
+    write->contenido = strdup(buffer_read_string(buffer, &length));
 
     return write;
 }
