@@ -1,0 +1,17 @@
+#ifndef GENERALES_H
+#define GENERALES_H
+
+#include "includes.h"
+
+void inicializar_colas();
+void inicializaciones();
+t_pcb* nuevo_pcb(t_query_handshake* query_control, int QID, int socket_query);
+t_worker* nuevo_worker(t_worker_handshake* worker, int socket_worker);
+int agregar_worker(t_worker *worker);
+int cantidad_de_workers();
+bool tiene_pid_menos_uno(void* elemento);
+t_list* workers_libres();
+t_worker* asignar_worker_fifo();
+t_pcb* buscar_pcb_por_pid(t_estados estado, int query_id_buscado);
+
+#endif

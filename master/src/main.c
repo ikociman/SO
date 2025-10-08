@@ -8,6 +8,8 @@ int main(int argc, char* argv[]) {
     	detener_ejecucion("Fallo la creacion del hilo de escuchas iniciar_servidor_master()");
     }
 
+    inicializaciones();
+    
     // Lo que liberamos una vez ejecute todo
     // Limpieza de memoria y cierre de conexiones, evitemos leaks entre todos
     //  PD: lenguajes mas modernos y no esta momia tienen garbage collector!

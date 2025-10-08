@@ -16,7 +16,8 @@ typedef enum{
     COMMIT_TAG = 12,
     ESCRITURA_BLOQUE = 13,
     LECTURA_BLOQUE = 14,
-    ELIMINAR_TAG = 15
+    ELIMINAR_TAG = 15,
+    DISPATCH = 16
 } t_opcode;
 
 #endif // OPCODE_H

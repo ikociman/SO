@@ -1,4 +1,11 @@
 #include "variables_globales.h"
 
 int PID = -1;
-int procesadores = 0;
+
+t_list* cola[3];
+t_list* workers;
+
+pthread_mutex_t mutex_pid;
+pthread_mutex_t mutex_workers;
+pthread_mutex_t asignacion_worker;
+pthread_mutex_t mutex_cola[3];
