@@ -14,5 +14,10 @@
 #include <stdbool.h>
 #include <stdlib.h>
 #include <pthread.h>
+#include <sys/stat.h>
+#include <commons/bitarray.h>
+#include <commons/crypto.h>  
+#include <sys/mman.h>
+#include <errno.h>
 
 #endif

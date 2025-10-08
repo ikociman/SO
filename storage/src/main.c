@@ -3,8 +3,18 @@
 
 
 int main(int argc, char* argv[]) {
-    inicializar_configs();
-    log_debug(logger, "inicie configs");
+    if (argc < 2) {
+        fprintf(stderr, "Uso: %s [archivo_config]\n", argv[0]);
+        fprintf(stderr, "Ejemplo: ./bin/storage storage.config\n");
+        return EXIT_FAILURE;
+    }
+    
+    char* path_config = argv[1];
+    
+    inicializar_configs(path_config);
+    inicializar_filesystem();
+    
+    log_debug(logger, "Configuración y filesystem inicializados");
     int fd = iniciar_servidor(config->puerto);
     log_debug(logger, "inicie server");
     pthread_t hilo_servidor;

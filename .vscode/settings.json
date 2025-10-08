@@ -1,5 +1,6 @@
 {
     "files.associations": {
-        "query_interpreter.h": "c"
+        "query_interpreter.h": "c",
+        "variables_globales.h": "c"
     }
 }
