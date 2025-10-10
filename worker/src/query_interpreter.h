@@ -62,6 +62,7 @@ void ejecutar_commit(t_query_context* context, t_instruction* inst);
 void ejecutar_flush(t_query_context* context, t_instruction* inst);
 void ejecutar_delete(t_query_context* context, t_instruction* inst);
 void ejecutar_end(t_query_context* context, t_instruction* inst);
+void procesar_instruccion(t_query_context* contexto);
 
 // Utilidades del query interpreter
 char* obtener_path_completo(char* nombre_query);

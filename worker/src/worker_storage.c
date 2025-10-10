@@ -35,7 +35,7 @@ bool conectar_a_storage(void) {
     
     // Recibir tamaño de bloque
     respuesta = recibir_opcode(fd_storage);
-    if (respuesta != TAM_BLOQUE) {
+    if(respuesta != TAM_BLOQUE) {
         log_error(logger, "No se recibió TAM_BLOQUE desde Storage");
         return false;
     }

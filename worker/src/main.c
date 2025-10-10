@@ -10,7 +10,7 @@ t_worker_config* config = NULL;
 char* worker_id = NULL;
 int fd_master = -1;
 int fd_storage = -1;
-int tam_bloque = 0;
+int  tam_bloque = 0;
 bool worker_activo = true;
 
 void inicializar_worker(int argc, char* argv[]);

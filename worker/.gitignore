@@ -2,7 +2,7 @@
 bin/
 obj/
 *.log
-
+tests/
 # Eclipse files
 .settings/
 .cproject
