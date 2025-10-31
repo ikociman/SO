@@ -1,4 +1,3 @@
-
 #ifndef WORKER_H
 #define WORKER_H
 #include <includes.h>
@@ -18,10 +17,13 @@ typedef struct {
 } t_worker_config;
 
 // Variables globales
-extern t_log* logger;
-extern t_worker_config* config;
-extern char* worker_id;
-extern int fd_master;
+t_log* logger = NULL;
+t_worker_config* config = NULL;
+char* worker_id = NULL;
+int fd_master = -1;
+int fd_storage = -1;
+int tam_bloque = 0;
+bool worker_activo = true;
 t_paquete* crear_paquete_vacio();
 
 extern int fd_storage;
@@ -40,5 +42,6 @@ void desconectar_de_storage(void);
 bool conectar_a_master(void);
 void atender_master(void);
 void desconectar_de_master(void);
-
+void actualizar_pc_query(int nuevo_pc);
+void marcar_query_finalizada(void);
 #endif

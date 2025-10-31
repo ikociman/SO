@@ -1,13 +1,16 @@
 #include "query_interpreter.h"
 #include "worker.h"
+#include "serializar_storage.h"
 
-void ejecutar_query(int query_id, char* path_query) {
+extern int tam_bloque; // Tamaño de bloque recibido de Storage
+
+void ejecutar_query(int query_id, char* path_query, int pc_inicial) {
     log_info(logger, "## Query %d: Se recibe la Query. El path de operaciones es: %s", query_id, path_query);
     
     t_query_context* contexto = malloc(sizeof(t_query_context));
     contexto->query_id = query_id;
     contexto->path_query = string_duplicate(path_query);
-    contexto->program_counter = 0;
+    contexto->program_counter = pc_inicial;
     contexto->query_terminada = false;
     
     char* path_completo = obtener_path_completo(path_query);
@@ -26,13 +29,11 @@ void ejecutar_query(int query_id, char* path_query) {
     while (!contexto->query_terminada && worker_activo) {
         procesar_instruccion(contexto);
         
-        // No se si deberia simular retraso
         if (config->retardo_memoria > 0) {
             usleep(config->retardo_memoria * 1000); 
         }
     }
     
-    // Frees
     if (contexto->query_file) {
         fclose(contexto->query_file);
     }
@@ -47,14 +48,15 @@ void procesar_instruccion(t_query_context* contexto) {
     char buffer[1024];
     int linea_actual = 0;
     
-    rewind(contexto->query_file); //Vuelve al principio el puntero, no se si hay otra funcion en commons asi
+    rewind(contexto->query_file);
     
-    while (linea_actual < contexto->program_counter && fgets(buffer, sizeof(buffer), contexto->query_file)) {//Esto es como un pc en una cpu
+    // Avanzar hasta el PC actual
+    while (linea_actual < contexto->program_counter && fgets(buffer, sizeof(buffer), contexto->query_file)) {
         linea_actual++;
     }
     
     if (fgets(buffer, sizeof(buffer), contexto->query_file)) {
-        buffer[strcspn(buffer, "\n")] = 0;  //Anula el salto de linea
+        buffer[strcspn(buffer, "\n")] = 0;
         
         log_info(logger, "## Query %d: FETCH - Program Counter: %d - %s", contexto->query_id, contexto->program_counter, buffer);
         
@@ -67,7 +69,10 @@ void procesar_instruccion(t_query_context* contexto) {
         }
         
         contexto->program_counter++;
-    } else {//Recorrio todo y si no hay mas lineas
+        
+        // Actualizar PC en el tracking global
+        actualizar_pc_query(contexto->program_counter);
+    } else {
         log_info(logger, "Query %d: No hay más instrucciones, terminando query", contexto->query_id); 
         contexto->query_terminada = true;
     }
@@ -90,7 +95,6 @@ t_instruction* parsear_instruccion(char* linea) {
         return NULL;
     }
     
-    // No tengo idea de como hacer esto de otra forma
     if (strcmp(tokens[0], "CREATE") == 0) {
         inst->type = INST_CREATE;
         if (tokens[1]) {
@@ -155,7 +159,6 @@ t_instruction* parsear_instruccion(char* linea) {
         inst->type = INST_UNKNOWN;
     }
     
-    // Liberar memoria
     string_array_destroy(tokens);
     free(linea_copia);
     
@@ -201,92 +204,159 @@ void ejecutar_instruccion(t_query_context* contexto, t_instruction* instruction)
 void ejecutar_create(t_query_context* contexto, t_instruction* inst) {
     log_info(logger, "## Query %d: - Instrucción realizada: CREATE", contexto->query_id);
     
-
-    log_info(logger, "Query %d: CREATE %s:%s", contexto->query_id, 
-             inst->file_name ? inst->file_name : "NULL", 
-             inst->tag_name ? inst->tag_name : "NULL");
+    // Serializar operación CREATE
+    t_buffer* buffer = serializar_crear_file(contexto->query_id, inst->file_name, inst->tag_name);
     
+    // Enviar al Storage
+    crear_y_enviar_paquete(fd_storage, CREAR_FILE, buffer, logger);
+    
+    // Esperar respuesta
+    t_opcode respuesta = recibir_opcode(fd_storage);
+    if (respuesta != OK) {
+        log_error(logger, "Query %d: Error al crear File %s:%s", 
+                 contexto->query_id, inst->file_name, inst->tag_name);
+        contexto->query_terminada = true;
+        return;
+    }
+    
+    log_info(logger, "Query %d: CREATE %s:%s ejecutado correctamente", 
+             contexto->query_id, inst->file_name, inst->tag_name);
 }
 
 void ejecutar_truncate(t_query_context* contexto, t_instruction* inst) {
     log_info(logger, "## Query %d: - Instrucción realizada: TRUNCATE", contexto->query_id);
     
-    log_info(logger, "Query %d: TRUNCATE %s:%s %d", contexto->query_id,
-             inst->file_name ? inst->file_name : "NULL",
-             inst->tag_name ? inst->tag_name : "NULL",
-             inst->tamaño);
+    // Serializar opp TRUNCATE
+    t_buffer* buffer = serializar_truncar_file(contexto->query_id, inst->file_name, 
+                                                inst->tag_name, inst->tamaño);
     
-
+    // Enviar al Storage
+    crear_y_enviar_paquete(fd_storage, TRUNCAR_FILE, buffer, logger);
+    
+    // Esperar respuesta
+    t_opcode respuesta = recibir_opcode(fd_storage);
+    if (respuesta != OK) {
+        log_error(logger, "Query %d: Error al truncar File %s:%s a tamaño %d", 
+                 contexto->query_id, inst->file_name, inst->tag_name, inst->tamaño);
+        contexto->query_terminada = true;
+        return;
+    }
+    
+    log_info(logger, "Query %d: TRUNCATE %s:%s %d ejecutado correctamente", 
+             contexto->query_id, inst->file_name, inst->tag_name, inst->tamaño);
 }
 
 void ejecutar_write(t_query_context* contexto, t_instruction* inst) {
     log_info(logger, "## Query %d: - Instrucción realizada: WRITE", contexto->query_id);
     
-    log_info(logger, "Query %d: WRITE %s:%s %d %s", contexto->query_id,
-             inst->file_name ? inst->file_name : "NULL",
-             inst->tag_name ? inst->tag_name : "NULL",
-             inst->direccion_base,
-             inst->contenido ? inst->contenido : "NULL");
+    // Logica memoria
     
-
+    log_info(logger, "Query %d: WRITE %s:%s %d ejecutado (delegado a sistema de memoria)", 
+             contexto->query_id, inst->file_name, inst->tag_name, inst->direccion_base);
 }
 
 void ejecutar_read(t_query_context* contexto, t_instruction* inst) {
     log_info(logger, "## Query %d: - Instrucción realizada: READ", contexto->query_id);
     
-    log_info(logger, "Query %d: READ %s:%s %d %d", contexto->query_id,
-             inst->file_name ? inst->file_name : "NULL",
-             inst->tag_name ? inst->tag_name : "NULL",
-             inst->direccion_base,
-             inst->tamaño);
+    //Logica memoria
     
-    //Simulacionp para check 2
+    // Simulación temporal para testing
     char contenido_simulado[256];
     snprintf(contenido_simulado, sizeof(contenido_simulado), "CONTENIDO_SIMULADO_Q%d", contexto->query_id);
-    
     enviar_lectura_a_master(contexto->query_id, inst->file_name, inst->tag_name, contenido_simulado);
     
+    log_info(logger, "Query %d: READ %s:%s %d %d ejecutado (delegado a sistema de memoria)", 
+             contexto->query_id, inst->file_name, inst->tag_name, 
+             inst->direccion_base, inst->tamaño);
 }
 
 void ejecutar_tag(t_query_context* contexto, t_instruction* inst) {
     log_info(logger, "## Query %d: - Instrucción realizada: TAG", contexto->query_id);
     
-    log_info(logger, "Query %d: TAG %s:%s %s:%s", contexto->query_id,
-             inst->file_name ? inst->file_name : "NULL",
-             inst->tag_name ? inst->tag_name : "NULL",
-             inst->file_destino ? inst->file_destino : "NULL",
-             inst->tag_destino ? inst->tag_destino : "NULL");
+    // Serializar opp TAG
+    t_buffer* buffer = serializar_tag_file(contexto->query_id, inst->file_name, inst->tag_name,
+                                           inst->file_destino, inst->tag_destino);
     
-
+    // Enviar al Storage
+    crear_y_enviar_paquete(fd_storage, TAG_FILE, buffer, logger);
+    
+    // Esperar respuesta
+    t_opcode respuesta = recibir_opcode(fd_storage);
+    if (respuesta != OK) {
+        log_error(logger, "Query %d: Error al crear TAG %s:%s desde %s:%s", 
+                 contexto->query_id, inst->file_destino, inst->tag_destino,
+                 inst->file_name, inst->tag_name);
+        contexto->query_terminada = true;
+        return;
+    }
+    
+    log_info(logger, "Query %d: TAG %s:%s %s:%s ejecutado correctamente", 
+             contexto->query_id, inst->file_name, inst->tag_name,
+             inst->file_destino, inst->tag_destino);
 }
 
 void ejecutar_commit(t_query_context* contexto, t_instruction* inst) {
     log_info(logger, "## Query %d: - Instrucción realizada: COMMIT", contexto->query_id);
     
-    log_info(logger, "Query %d: COMMIT %s:%s", contexto->query_id,
-             inst->file_name ? inst->file_name : "NULL",
-             inst->tag_name ? inst->tag_name : "NULL");
+    // Antes de COMMIT, ejecutar flush
+    t_instruction flush_inst;
+    flush_inst.type = INST_FLUSH;
+    flush_inst.file_name = inst->file_name;
+    flush_inst.tag_name = inst->tag_name;
+    ejecutar_flush(contexto, &flush_inst);
     
-
+    if (contexto->query_terminada) {
+        return; // Si flush fallo, no continuar
+    }
+    
+    // Serializar opp COMMIT
+    t_buffer* buffer = serializar_commit_tag(contexto->query_id, inst->file_name, inst->tag_name);
+    
+    // Enviar al Storage
+    crear_y_enviar_paquete(fd_storage, COMMIT_TAG, buffer, logger);
+    
+    // Esperar respuesta
+    t_opcode respuesta = recibir_opcode(fd_storage);
+    if (respuesta != OK) {
+        log_error(logger, "Query %d: Error al hacer COMMIT de %s:%s", 
+                 contexto->query_id, inst->file_name, inst->tag_name);
+        contexto->query_terminada = true;
+        return;
+    }
+    
+    log_info(logger, "Query %d: COMMIT %s:%s ejecutado correctamente", 
+             contexto->query_id, inst->file_name, inst->tag_name);
 }
 
 void ejecutar_flush(t_query_context* contexto, t_instruction* inst) {
     log_info(logger, "## Query %d: - Instrucción realizada: FLUSH", contexto->query_id);
     
-    log_info(logger, "Query %d: FLUSH %s:%s", contexto->query_id,
-             inst->file_name ? inst->file_name : "NULL",
-             inst->tag_name ? inst->tag_name : "NULL");
+    //LOGICA MEMORIA
     
-
+    log_info(logger, "Query %d: FLUSH %s:%s ejecutado (delegado a sistema de memoria)", 
+             contexto->query_id, inst->file_name, inst->tag_name);
 }
 
 void ejecutar_delete(t_query_context* contexto, t_instruction* inst) {
     log_info(logger, "## Query %d: - Instrucción realizada: DELETE", contexto->query_id);
     
-    log_info(logger, "Query %d: DELETE %s:%s", contexto->query_id,
-             inst->file_name ? inst->file_name : "NULL",
-             inst->tag_name ? inst->tag_name : "NULL");
+    // Serializar opp DELETE
+    t_buffer* buffer = serializar_delete_tag(contexto->query_id, inst->file_name, inst->tag_name);
     
+    // Enviar al Storage
+    crear_y_enviar_paquete(fd_storage, ELIMINAR_TAG, buffer, logger);
+    
+    // Esperar respuesta
+    t_opcode respuesta = recibir_opcode(fd_storage);
+    if (respuesta != OK) {
+        log_error(logger, "Query %d: Error al eliminar %s:%s", 
+                 contexto->query_id, inst->file_name, inst->tag_name);
+        contexto->query_terminada = true;
+        return;
+    }
+    
+    log_info(logger, "Query %d: DELETE %s:%s ejecutado correctamente", 
+             contexto->query_id, inst->file_name, inst->tag_name);
 }
 
 void ejecutar_end(t_query_context* contexto, t_instruction* inst) {
@@ -341,7 +411,7 @@ void* ejecutar_query_hilo(void* args) {
     
     log_info(logger, "Iniciando ejecución de Query %d en hilo separado", params->query_id);
     
-    ejecutar_query(params->query_id, params->path_query);
+    ejecutar_query(params->query_id, params->path_query, params->program_counter);
     
     notificar_fin_query(params->query_id);
     
@@ -372,22 +442,19 @@ void enviar_lectura_a_master(int query_id, char* file_name, char* tag_name, char
     log_info(logger, "Query %d: Enviando lectura al Master - File: %s:%s, Contenido: %s", 
              query_id, file_name ? file_name : "NULL", tag_name ? tag_name : "NULL", contenido);
     
-
     int buffer_size = sizeof(int) + // query_id
-                      sizeof(uint32_t) + strlen(file_name ? file_name : "") + 1 + // file_name
-                      sizeof(uint32_t) + strlen(tag_name ? tag_name : "") + 1 +   // tag_name  
-                      sizeof(uint32_t) + strlen(contenido) + 1;                   // contenido
+                      sizeof(uint32_t) + strlen(file_name ? file_name : "") + 1 +
+                      sizeof(uint32_t) + strlen(tag_name ? tag_name : "") + 1 +
+                      sizeof(uint32_t) + strlen(contenido) + 1;
     
     t_buffer* buffer = buffer_create(buffer_size);
     
-    // Agregar datos al buffer
     buffer_add_int(buffer, query_id);
     buffer_add_string(buffer, strlen(file_name ? file_name : "") + 1, file_name ? file_name : "");
     buffer_add_string(buffer, strlen(tag_name ? tag_name : "") + 1, tag_name ? tag_name : "");
     buffer_add_string(buffer, strlen(contenido) + 1, contenido);
     
-    // Crear paquete y enviar usando un opcode específico para lecturas
-    t_paquete* paquete = crear_paquete(HANDSHAKE, buffer); 
+    t_paquete* paquete = crear_paquete(LECTURA_BLOQUE, buffer);
     
     if (enviar_paquete(fd_master, paquete) <= 0) {
         log_error(logger, "Error enviando lectura de Query %d al Master", query_id);
