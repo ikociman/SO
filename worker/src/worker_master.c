@@ -1,6 +1,7 @@
 #include <worker.h>
 #include <includes.h>
 #include "query_interpreter.h"
+#include "worker_memoria.h"
 
 // Variable global para tracking de query en ejecución
 typedef struct {
@@ -50,7 +51,7 @@ bool conectar_a_master(void) {
     // Esperar confirmación
     t_opcode respuesta = recibir_opcode(fd_master);
     if (respuesta != OK) {
-        log_error(logger, "Master rechazó la conexión");
+        log_error(logger, "Master rechaza la conexión");
         return false;
     }
     
@@ -66,7 +67,7 @@ void atender_master(void) {
         t_opcode opcode = recibir_opcode(fd_master);
         
         if (opcode == ERROR || opcode == -1) {
-            log_info(logger, "Master se desconectó");
+            log_info(logger, "Master se desconecta");
             worker_activo = false;
             break;
         }
@@ -93,7 +94,7 @@ void atender_master(void) {
                 query_actual.pc_actual = program_counter;
                 pthread_mutex_unlock(&query_actual.mutex);
                 
-                // Crear parámetros para el hilo de ejecución
+                // Crear parametros para el hilo de ejecución
                 t_query_params* params = malloc(sizeof(t_query_params));
                 params->query_id = query_id;
                 params->path_query = path_query;
@@ -133,9 +134,10 @@ void atender_master(void) {
                 
                 log_info(logger, "## Query %d: Desalojada por pedido del Master", query_id_desalojar);
                 
-                // Logica memoria
+                // Hacer flush de todas las páginas modificadas antes de desalojar
+                flush_todas_las_paginas_modificadas(query_id_desalojar);
                 
-                // Esta en falso, cambiar
+                // Marcar query como no en ejecución
                 query_actual.en_ejecucion = false;
                 
                 pthread_mutex_unlock(&query_actual.mutex);

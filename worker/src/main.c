@@ -4,6 +4,7 @@
 #include <config.h>
 #include <worker.h>
 #include <includes.h>
+#include "worker_memoria.h"
 // Variables globales
 t_log* logger = NULL;
 t_worker_config* config = NULL;
@@ -21,6 +22,13 @@ int main(int argc, char* argv[]) {
     
     if (!conectar_a_storage()) {
         log_error(logger, "No se pudo conectar a Storage");
+        finalizar_worker();
+        exit(EXIT_FAILURE);
+    }
+    
+    // Inicializar memoria después de obtener tamaño de bloque
+    if (!inicializar_memoria()) {
+        log_error(logger, "No se pudo inicializar la memoria");
         finalizar_worker();
         exit(EXIT_FAILURE);
     }
@@ -70,6 +78,9 @@ void finalizar_worker(void) {
     // Desconectar de ambos módulos
     desconectar_de_master();
     desconectar_de_storage();
+    
+    // Destruir memoria
+    destruir_memoria();
     
     // Liberar memoria
     if (config) {

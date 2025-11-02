@@ -23,7 +23,7 @@ typedef struct {
     char* file_name;
     char* tag_name;
     int direccion_base;
-    int tamaño;
+    int tamanio;
     char* contenido;
     char* file_destino;
     char* tag_destino;
@@ -46,7 +46,7 @@ typedef struct {
 } t_query_params;
 
 
-void ejecutar_query(int query_id, char* path_query);
+void ejecutar_query(int query_id, char* path_query,int pc_inicial);
 void procesar_instruccion_query(t_query_context* context);
 t_instruction* parsear_instruccion(char* linea);
 void ejecutar_instruccion(t_query_context* context, t_instruction* instruction);

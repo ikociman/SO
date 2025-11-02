@@ -1,8 +1,9 @@
 #include "query_interpreter.h"
 #include "worker.h"
 #include "serializar_storage.h"
+#include "worker_memoria.h"
 
-extern int tam_bloque; // Tamaño de bloque recibido de Storage
+extern int tam_bloque; // Tamanioo de bloque recibido de Storage
 
 void ejecutar_query(int query_id, char* path_query, int pc_inicial) {
     log_info(logger, "## Query %d: Se recibe la Query. El path de operaciones es: %s", query_id, path_query);
@@ -73,7 +74,7 @@ void procesar_instruccion(t_query_context* contexto) {
         // Actualizar PC en el tracking global
         actualizar_pc_query(contexto->program_counter);
     } else {
-        log_info(logger, "Query %d: No hay más instrucciones, terminando query", contexto->query_id); 
+        log_info(logger, "Query %d: No hay mas instrucciones, terminando query", contexto->query_id); 
         contexto->query_terminada = true;
     }
 }
@@ -106,7 +107,7 @@ t_instruction* parsear_instruccion(char* linea) {
             parsear_file_tag(tokens[1], &inst->file_name, &inst->tag_name);
         }
         if (tokens[2]) {
-            inst->tamaño = atoi(tokens[2]);
+            inst->tamanio = atoi(tokens[2]);
         }
     } else if (strcmp(tokens[0], "WRITE") == 0) {
         inst->type = INST_WRITE;
@@ -128,7 +129,7 @@ t_instruction* parsear_instruccion(char* linea) {
             inst->direccion_base = atoi(tokens[2]);
         }
         if (tokens[3]) {
-            inst->tamaño = atoi(tokens[3]);
+            inst->tamanio = atoi(tokens[3]);
         }
     } else if (strcmp(tokens[0], "TAG") == 0) {
         inst->type = INST_TAG;
@@ -228,7 +229,7 @@ void ejecutar_truncate(t_query_context* contexto, t_instruction* inst) {
     
     // Serializar opp TRUNCATE
     t_buffer* buffer = serializar_truncar_file(contexto->query_id, inst->file_name, 
-                                                inst->tag_name, inst->tamaño);
+                                                inst->tag_name, inst->tamanio);
     
     // Enviar al Storage
     crear_y_enviar_paquete(fd_storage, TRUNCAR_FILE, buffer, logger);
@@ -237,37 +238,60 @@ void ejecutar_truncate(t_query_context* contexto, t_instruction* inst) {
     t_opcode respuesta = recibir_opcode(fd_storage);
     if (respuesta != OK) {
         log_error(logger, "Query %d: Error al truncar File %s:%s a tamaño %d", 
-                 contexto->query_id, inst->file_name, inst->tag_name, inst->tamaño);
+                 contexto->query_id, inst->file_name, inst->tag_name, inst->tamanio);
         contexto->query_terminada = true;
         return;
     }
     
     log_info(logger, "Query %d: TRUNCATE %s:%s %d ejecutado correctamente", 
-             contexto->query_id, inst->file_name, inst->tag_name, inst->tamaño);
+             contexto->query_id, inst->file_name, inst->tag_name, inst->tamanio);
 }
 
 void ejecutar_write(t_query_context* contexto, t_instruction* inst) {
     log_info(logger, "## Query %d: - Instrucción realizada: WRITE", contexto->query_id);
     
-    // Logica memoria
+    // Escribir en memoria usando el sistema de memoria
+    int tamanio_contenido = strlen(inst->contenido);
+    bool resultado = escribir_memoria(contexto->query_id, inst->file_name, inst->tag_name, 
+                                     inst->direccion_base, inst->contenido, tamanio_contenido);
     
-    log_info(logger, "Query %d: WRITE %s:%s %d ejecutado (delegado a sistema de memoria)", 
+    if (!resultado) {
+        log_error(logger, "Query %d: Error al escribir en memoria para %s:%s", 
+                 contexto->query_id, inst->file_name, inst->tag_name);
+        contexto->query_terminada = true;
+        return;
+    }
+    
+    log_info(logger, "Query %d: WRITE %s:%s %d ejecutado correctamente", 
              contexto->query_id, inst->file_name, inst->tag_name, inst->direccion_base);
 }
 
 void ejecutar_read(t_query_context* contexto, t_instruction* inst) {
     log_info(logger, "## Query %d: - Instrucción realizada: READ", contexto->query_id);
     
-    //Logica memoria
+    // Leer de memoria usando el sistema de memoria
+    char* contenido = malloc(inst->tamanio + 1);
+    bool resultado = leer_memoria(contexto->query_id, inst->file_name, inst->tag_name,
+                                  inst->direccion_base, contenido, inst->tamanio);
     
-    // Simulación temporal para testing
-    char contenido_simulado[256];
-    snprintf(contenido_simulado, sizeof(contenido_simulado), "CONTENIDO_SIMULADO_Q%d", contexto->query_id);
-    enviar_lectura_a_master(contexto->query_id, inst->file_name, inst->tag_name, contenido_simulado);
+    if (!resultado) {
+        log_error(logger, "Query %d: Error al leer de memoria para %s:%s", 
+                 contexto->query_id, inst->file_name, inst->tag_name);
+        free(contenido);
+        contexto->query_terminada = true;
+        return;
+    }
     
-    log_info(logger, "Query %d: READ %s:%s %d %d ejecutado (delegado a sistema de memoria)", 
+    contenido[inst->tamanio] = '\0'; // Asegurar null-termination
+    
+    // Enviar lectura al Master
+    enviar_lectura_a_master(contexto->query_id, inst->file_name, inst->tag_name, contenido);
+    
+    free(contenido);
+    
+    log_info(logger, "Query %d: READ %s:%s %d %d ejecutado correctamente", 
              contexto->query_id, inst->file_name, inst->tag_name, 
-             inst->direccion_base, inst->tamaño);
+             inst->direccion_base, inst->tamanio);
 }
 
 void ejecutar_tag(t_query_context* contexto, t_instruction* inst) {
@@ -331,9 +355,17 @@ void ejecutar_commit(t_query_context* contexto, t_instruction* inst) {
 void ejecutar_flush(t_query_context* contexto, t_instruction* inst) {
     log_info(logger, "## Query %d: - Instrucción realizada: FLUSH", contexto->query_id);
     
-    //LOGICA MEMORIA
+    // Hacer flush de las páginas modificadas del File:Tag
+    bool resultado = flush_file_tag(contexto->query_id, inst->file_name, inst->tag_name);
     
-    log_info(logger, "Query %d: FLUSH %s:%s ejecutado (delegado a sistema de memoria)", 
+    if (!resultado) {
+        log_error(logger, "Query %d: Error al hacer flush de %s:%s", 
+                 contexto->query_id, inst->file_name, inst->tag_name);
+        contexto->query_terminada = true;
+        return;
+    }
+    
+    log_info(logger, "Query %d: FLUSH %s:%s ejecutado correctamente", 
              contexto->query_id, inst->file_name, inst->tag_name);
 }
 

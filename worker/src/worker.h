@@ -17,15 +17,10 @@ typedef struct {
 } t_worker_config;
 
 // Variables globales
-t_log* logger = NULL;
-t_worker_config* config = NULL;
-char* worker_id = NULL;
-int fd_master = -1;
-int fd_storage = -1;
-int tam_bloque = 0;
-bool worker_activo = true;
-t_paquete* crear_paquete_vacio();
-
+extern t_log* logger;
+extern t_worker_config* config;
+extern char* worker_id;
+extern int fd_master;
 extern int fd_storage;
 extern int tam_bloque;
 extern bool worker_activo;
