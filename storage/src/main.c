@@ -1,7 +1,5 @@
 #include <includes.h>
 
-
-
 int main(int argc, char* argv[]) {
     if (argc < 2) {
         fprintf(stderr, "Uso: %s [archivo_config]\n", argv[0]);
@@ -23,7 +21,9 @@ int main(int argc, char* argv[]) {
     if (pthread_create(&hilo_servidor, NULL, hilo_escucha, (void*)(intptr_t)fd) != 0){
     	detener_ejecucion("Fallo la creacion del hilo de escuchas iniciar_servidor_master()");
     }
+
     pthread_join(hilo_servidor, NULL);
+    
     cerrar_servidor(fd);
     free_configs();
     return 0;

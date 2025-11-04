@@ -1,11 +1,11 @@
 #include "config.h"
 
-t_cnf* config;
-t_log* logger;
-t_superblock* superblock;
-t_bitarray* bitmap;
-void* memoria_mapeada;
-size_t tamanio_bitmap;
+t_cnf* config = NULL;
+t_log* logger = NULL;
+t_superblock* superblock = NULL;
+t_bitarray* bitmap = NULL;
+void* memoria_mapeada = NULL;
+size_t tamanio_bitmap = 0;
 
 void inicializar_configs(char* path_config){
     t_config* cnf = config_create(path_config);
@@ -152,7 +152,7 @@ void inicializar_bitmap() {
     
     int fd = fileno(archivo);
     int total_bloques = superblock->fs_size / superblock->block_size;
-    tamanio_bitmap = total_bloques / 8;
+    tamanio_bitmap = (total_bloques + 7) / 8;
     
     if (ftruncate(fd, tamanio_bitmap) != 0) {
         fclose(archivo);
@@ -368,7 +368,11 @@ void crear_initial_file() {
 
 void crear_estructura_inicial_raiz() {
     if (mkdir(config->punto_montaje, 0755) != 0) {
-        detener_ejecucion("No se pudo crear el directorio inicial.");
+        if (errno != EEXIST) {
+            detener_ejecucion("No se pudo crear el directorio inicial.");
+        } else {
+            log_warning(logger, "Directorio de punto de montaje ya existía: %s", config->punto_montaje);
+        }
     }
     
     char* superblock_path = path_superblock(config->punto_montaje);
@@ -407,11 +411,24 @@ void eliminar_estructuras_menos_superblock() {
 void inicializar_filesystem() {
     if (config->fresh_start) {
         log_info(logger, "Modo FRESH_START activado - Formateando filesystem");
-        
+
         // Si el punto de montaje existe, limpiar todo excepto superblock
         if (existe_archivo(config->punto_montaje) == 0) {
-            log_debug(logger, "Punto de montaje existente - Limpiando estructuras");
-            eliminar_estructuras_menos_superblock();
+            // Punto de montaje existe. Verificamos si tiene superblock.config.
+            char* sb_path = path_superblock(config->punto_montaje);
+            if (existe_archivo(sb_path) == 0) {
+                log_debug(logger, "Punto de montaje existente y con superblock - Limpiando estructuras");
+                eliminar_estructuras_menos_superblock();
+            } else {
+                // El directorio existe pero no contiene superblock; lo recreamos desde cero
+                log_warning(logger, "Punto de montaje existe pero falta superblock.config; recreando estructura inicial");
+                // Borrar lo que haya y crear estructura inicial
+                char* comando = NULL;
+                asprintf(&comando, "rm -rf '%s' && mkdir -p '%s'", config->punto_montaje, config->punto_montaje);
+                if (comando) { system(comando); free(comando); }
+                crear_estructura_inicial_raiz();
+            }
+            free(sb_path);
         } else {
             // Si no existe, crear la estructura raíz con superblock
             log_debug(logger, "Creando punto de montaje desde cero");
@@ -440,8 +457,46 @@ void inicializar_filesystem() {
         // Cargar estructuras existentes
         inicializar_superblock();
 
-        // TODO: Cargar el bitmap existente
-        
+        // Cargar el bitmap existente
+        char* path_bitmap_file = path_bitmap(config->punto_montaje);
+
+        FILE* archivo = fopen(path_bitmap_file, "r+b");
+        if (archivo == NULL) {
+            free(path_bitmap_file);
+            detener_ejecucion("No se pudo abrir el archivo bitmap.bin existente");
+        }
+
+        int fd = fileno(archivo);
+        int total_bloques = superblock->fs_size / superblock->block_size;
+        tamanio_bitmap = (total_bloques + 7) / 8;
+
+        // Verificar tamaño del archivo
+        struct stat st;
+        if (fstat(fd, &st) != 0) {
+            fclose(archivo);
+            free(path_bitmap_file);
+            detener_ejecucion("No se pudo stat del archivo bitmap.bin");
+        }
+
+        if ((size_t)st.st_size < tamanio_bitmap) {
+            fclose(archivo);
+            free(path_bitmap_file);
+            detener_ejecucion("El archivo bitmap.bin es más pequeño de lo esperado");
+        }
+
+        memoria_mapeada = mmap(NULL, tamanio_bitmap, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+        if (memoria_mapeada == MAP_FAILED) {
+            fclose(archivo);
+            free(path_bitmap_file);
+            detener_ejecucion("No se pudo mapear el archivo bitmap.bin existente");
+        }
+
+        bitmap = bitarray_create_with_mode((char*)memoria_mapeada, tamanio_bitmap, MSB_FIRST);
+
+        fclose(archivo);
+        free(path_bitmap_file);
+
+        log_info(logger, "Bitmap cargado desde disco con %d bloques", total_bloques);
         log_info(logger, "Filesystem cargado correctamente desde: %s", config->punto_montaje);
     }
 }
@@ -450,21 +505,35 @@ void free_configs() {
     if (config) {
         if (config->punto_montaje) free(config->punto_montaje);
         free(config);
+        config = NULL;
     }
     
     if (superblock) {
         free(superblock);
+        superblock = NULL;
     }
-    
+
+    if (memoria_mapeada && memoria_mapeada != MAP_FAILED && tamanio_bitmap > 0) {
+        if (msync(memoria_mapeada, tamanio_bitmap, MS_SYNC) != 0) {
+            log_warning(logger, "msync del bitmap falló: %s", strerror(errno));
+        }
+    }
+
     if (bitmap) {
         bitarray_destroy(bitmap);
+        bitmap = NULL;
     }
-    
-    if (memoria_mapeada && memoria_mapeada != MAP_FAILED) {
-        munmap(memoria_mapeada, tamanio_bitmap);
+
+    if (memoria_mapeada && memoria_mapeada != MAP_FAILED && tamanio_bitmap > 0) {
+        if (munmap(memoria_mapeada, tamanio_bitmap) != 0) {
+            log_warning(logger, "munmap del bitmap falló: %s", strerror(errno));
+        }
+        memoria_mapeada = NULL;
+        tamanio_bitmap = 0;
     }
     
     if (logger) {
         log_destroy(logger);
+        logger = NULL;
     }
 }

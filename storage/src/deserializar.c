@@ -18,7 +18,12 @@ t_file* deserializar_file(t_buffer* buffer){
     file->nombre_file = strdup(buffer_read_string(buffer, &length1));
 
     uint32_t length2;
-    file->nombre_file = strdup(buffer_read_string(buffer, &length2));
+    // El segundo string enviado corresponde al tag del file
+    file->tag = strdup(buffer_read_string(buffer, &length2));
+
+    // Asegurar valores no nulos por si acaso
+    if (!file->nombre_file) file->nombre_file = strdup("");
+    if (!file->tag) file->tag = strdup("");
 
     return file;
 }

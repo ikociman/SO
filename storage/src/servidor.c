@@ -24,18 +24,41 @@ void* hilo_cliente(void* arg){
     switch (opcode) {
         case HANDSHAKE:{
             t_buffer* buffer = recibir_buffer(fd, logger, true);
-                t_worker_handshake* worker = deserializar_worker_handshake(buffer);
-                ++procesadores;
-                log_info (logger, "## Se conecta el Worker <%s> - Cantidad total de Workers: <%d>",worker->id,procesadores);
-                int bytes_enviados = responder_ok(fd);
-                if(verifiacion_envio(bytes_enviados, fd, true, logger)){
-                    if(enviar_tamanio_bloque(fd)) log_debug(logger, "tamaño de bloque enviado");
-                }else{
-                    // No se pudo enviar CONFIRMACION handshake, ver que hacer
-                }
+            t_worker_handshake* worker = deserializar_worker_handshake(buffer);
+
+            log_debug(logger, "EL ID DEL WORKERS ES: %s", worker->id);
+
+            ++procesadores;
+
+            log_info(logger, "## Se conecta el Worker <%s> - Cantidad total de Workers: <%d>", worker->id, procesadores);
+            
+            int bytes_enviados = responder_ok(fd);
+            if(verifiacion_envio(bytes_enviados, fd, true, logger)){
+                if(enviar_tamanio_bloque(fd)) log_debug(logger, "tamaño de bloque enviado");
+            } else {
+                // No se pudo enviar CONFIRMACION handshake
+                log_error(logger, "No se pudo enviar confirmación de handshake al worker %s", worker->id);
+                free(worker->id);
+                free(worker);
+                --procesadores;
+                close(fd);
+                return NULL;
+            }
+            
+            // Después del handshake, procesar operaciones en este hilo para este worker
+            log_debug(logger, "Llamando a parsear_operacion para worker %s (fd=%d)", worker->id, fd);
+            parsear_operacion(worker, fd);
+            log_debug(logger, "parsear_operacion retornó para worker %s (fd=%d)", worker->id, fd);
+            
+            --procesadores;
+            log_info(logger, "## Se desconecta el Worker <%s> - Cantidad total de Workers: <%d>", worker->id, procesadores);
+            free(worker->id);
+            free(worker);
+            close(fd);
         }
         break;
         default:{
+            log_warning(logger, "Opcode desconocido recibido: %d", opcode);
             responder_error(fd);  
             close(fd); 
         }    
@@ -52,20 +75,11 @@ int enviar_tamanio_bloque(int fd){
 
     crear_y_enviar_paquete(fd, TAM_BLOQUE, buffer, logger);
 
-    log_debug(logger, "tamaño de bloque: %d enviado", tamanio_bloque);
-    /*
-    t_paquete* paquete = malloc(sizeof(t_paquete));
-    paquete->codigo_operacion = TAM_BLOQUE;
-    paquete->buffer = buffer;
+    log_debug(logger, "tamanio de bloque: %d enviado", tamanio_bloque);
 
-    int bytes_enviados = enviar_paquete(paquete, fd);
-    if (!verifiacion_envio(bytes_enviados, fd, true, logger)) {
-        buffer_destroy(buffer);
-        free(paquete);
-        return 0;
-    } else {
-        buffer_destroy(buffer);
-        free(paquete);
-        return 1;
-    }*/
+    // Actualmente usamos crear_y_enviar_paquete que maneja el envio y la
+    // destrucción del buffer internamente. Consideramos exitoso el envío
+    // si no se produjo un error detectado previamente. Devolvemos 1 para
+    // indicar éxito.
+    return 1;
 }

@@ -3,5 +3,4 @@
 
 extern int procesadores;
 extern int tamanio_bloque;
-
 #endif

@@ -10,13 +10,12 @@ void inicializar_configs(int argc, char *argv[]){
         detener_ejecucion("Uso: ./bin/query_control [archivo_config] [archivo_query] [prioridad]");
     }
 
-    char *ruta_completa = string_from_format("./config/%s", argv[1]); 
-    t_config* cnf = config_create(ruta_completa);
-    //free(ruta_completa);
+    t_config* cnf = config_create(argv[1]);
 
     if(cnf == NULL){
-        detener_ejecucion("No se pudo cargar el archivo de configuración. Asegurate de que el archivo exista en ./congig/ ...");        
+        detener_ejecucion("No se pudo cargar el archivo de configuración. Asegurate de que el archivo exista en ./config/ ...");        
     }
+    
     if(
         config_has_property(cnf, "IP_MASTER") &&
         config_has_property(cnf, "PUERTO_MASTER") &&

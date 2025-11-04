@@ -13,18 +13,22 @@ bool conectar_a_storage(void) {
     log_info(logger, "## Conexión al Storage exitosa. IP: %s, Puerto: %d", 
              config->ip_storage, config->puerto_storage);
     
-    // Enviar handshake con worker_id
-    t_buffer* buffer = buffer_create(0);
-    buffer_add_string(buffer, strlen(worker_id) + 1, worker_id);
+    // Enviar identificación de Worker
+    uint32_t id_length = strlen(worker_id) + 1;
+    uint32_t buffer_size = id_length;
+    
+    t_buffer* buffer = buffer_create(buffer_size);
+    buffer_add_string(buffer, id_length, worker_id);
+    
     t_paquete* paquete = crear_paquete(HANDSHAKE, buffer);
     
     if (enviar_paquete(fd_storage, paquete) <= 0) {
-        log_error(logger, "Error enviando handshake a Storage");
-        free(paquete);
+        log_error(logger, "Error enviando identificación a Storage");
+        eliminar_paquete(paquete);
         return false;
     }
-   free(paquete);
     
+    eliminar_paquete(paquete);
     // Esperar confirmación
     t_opcode respuesta = recibir_opcode(fd_storage);
     if (respuesta != OK) {
