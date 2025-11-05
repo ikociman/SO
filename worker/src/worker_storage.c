@@ -15,7 +15,7 @@ bool conectar_a_storage(void) {
     
     // Enviar identificación de Worker
     uint32_t id_length = strlen(worker_id) + 1;
-    uint32_t buffer_size = id_length;
+    uint32_t buffer_size = sizeof(uint32_t) + id_length;
     
     t_buffer* buffer = buffer_create(buffer_size);
     buffer_add_string(buffer, id_length, worker_id);

@@ -26,9 +26,11 @@ int main(int argc, char** argv){
     printf("Conectado fd=%d\n", fd);
 
     // Handshake: enviar id worker
-    t_buffer* bhs = buffer_create(4 + 1); // uint32 + string
-    buffer_add_uint32(bhs, 1);
-    buffer_add_string(bhs, strlen("worker1"), "worker1");
+    
+    uint32_t length = strlen("worker1")+1;
+    uint32_t buffer_size = sizeof(uint32_t) + length;
+    t_buffer* bhs = buffer_create(buffer_size);
+    buffer_add_string(bhs, length, "worker1");
     handshake(fd, HANDSHAKE, bhs, NULL);
     printf("Handshake enviado y confirmado\n");
 
