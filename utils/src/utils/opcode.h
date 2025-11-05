@@ -18,6 +18,7 @@ typedef enum{
     LECTURA_BLOQUE = 14,
     ELIMINAR_TAG = 15,
     DISPATCH = 16
+    , RESPUESTA_LECTURA = 17
 } t_opcode;
 
 #endif // OPCODE_H
