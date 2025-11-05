@@ -12,6 +12,7 @@
 #include <string.h>
 #include <stdint.h>
 #include <stdbool.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <pthread.h>
 #include <sys/stat.h>
@@ -19,5 +20,7 @@
 #include <commons/crypto.h>  
 #include <sys/mman.h>
 #include <errno.h>
+
+int asprintf(char **restrict strp, const char *restrict fmt, ...);
 
 #endif

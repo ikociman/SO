@@ -4,6 +4,7 @@ t_worker_handshake* deserializar_worker_handshake(t_buffer* buffer){ //Partiendo
     t_worker_handshake* worker = malloc(sizeof(t_worker_handshake));
     uint32_t length;
     worker->id = strdup(buffer_read_string(buffer, &length));
+    log_debug(logger, "Deserialized worker_handshake with id: %s", worker->id);
     // !! No olvides esto mamahuevos, o el leak se apoderad e esta TP de verga.
     buffer_destroy(buffer);
     return worker;

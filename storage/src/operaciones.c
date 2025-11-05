@@ -216,15 +216,223 @@ void commit_file_tag(t_worker_handshake* id_worker, int fd, t_file* file){
 }
 
 void escribir_bloque(t_worker_handshake* id_worker, int fd, t_write_bloque* write_bloque){
-    int nro_bloque;
+     if(verificar_existencia_file_tag(write_bloque->file)!=0){
+        log_error(logger, "Query %d: Error de escritura - File:Tag no existente %s:%s", write_bloque->file->query_id, write_bloque->file->nombre_file, write_bloque->file->tag);
+        // Enviar respuesta de error al worker
+    t_opcode respuesta = ERROR;
+    enviar_opcode(fd, respuesta);
+        return;
+    }
 
-    log_info(logger, "Query %d: Bloque Lógico Escrito %s:%s - Número de Bloque: %d", write_bloque->file->query_id, write_bloque->file->nombre_file, write_bloque->file->tag, nro_bloque);
+    //if(verificar_limite_tamanio_file(write_bloque->file, write_bloque->base, strlen(write_bloque->contenido))!=0){
+    //    // Enviar respuesta de error al worker
+    //t_opcode respuesta = ERROR;
+    //enviar_opcode(fd, respuesta);
+    //    return;
+    //}
+
+    if(verificar_estado_file_tag(write_bloque->file)!=0){
+        // Enviar respuesta de error al worker
+    t_opcode respuesta = ERROR;
+    enviar_opcode(fd, respuesta);
+        return;
+    }
+
+    int cantidad_bloques = (write_bloque->base + strlen(write_bloque->contenido)) / superblock->block_size;
+
+    for(int i = 0; i <= cantidad_bloques; i++){
+        /* calcular offset para el bloque lógico actual */
+        int base_block_offset = i * superblock->block_size;
+        char* path_logico = obtener_bloque_logico(write_bloque->file, base_block_offset);
+
+        // Si el bloque lógico no existe en disco, crearlo y linkear al bloque físico correspondiente
+        if (access(path_logico, F_OK) != 0) {
+            // Intentar obtener el bloque físico que figura en metadata
+            int phys = obtener_bloque_fisico(write_bloque->file, i);
+            if (phys < 0) {
+                // No hay mapping: por defecto enlazamos al bloque físico 0 y agregamos BLOCKS
+                phys = 0;
+                if (agregar_bloque_en_metadata(write_bloque->file, phys) != 0) {
+                    log_error(logger, "Query %d: No se pudo agregar bloque en metadata para %s:%s", write_bloque->file->query_id, write_bloque->file->nombre_file, write_bloque->file->tag);
+                    free(path_logico);
+                    t_opcode respuesta = ERROR; enviar_opcode(fd, respuesta); return;
+                }
+            }
+
+            char* dir_phys = path_physical_blocks_dir(config->punto_montaje);
+            char* path_fisico = path_physical_block(dir_phys, phys);
+
+            // Crear link duro
+            if (link(path_fisico, path_logico) != 0) {
+                if (errno == EEXIST) {
+                    // Si ya existe, intentamos unlink y volver a linkear (race benigno)
+                    log_warning(logger, "Query %d: link existente, intentar unlink y reintentar: %s", write_bloque->file->query_id, path_logico);
+                    if (unlink(path_logico) == 0) {
+                        if (link(path_fisico, path_logico) == 0) {
+                            log_debug(logger, "Re-link exitoso después de unlink: %s -> %s", path_fisico, path_logico);
+                        } else {
+                            log_error(logger, "Query %d: Re-link falló %s -> %s (errno=%d)", write_bloque->file->query_id, path_fisico, path_logico, errno);
+                            free(dir_phys); free(path_fisico); free(path_logico);
+                            t_opcode respuesta = ERROR; enviar_opcode(fd, respuesta); return;
+                        }
+                    } else {
+                        log_error(logger, "Query %d: No se pudo unlink previo a relink %s (errno=%d)", write_bloque->file->query_id, path_logico, errno);
+                        free(dir_phys); free(path_fisico); free(path_logico);
+                        t_opcode respuesta = ERROR; enviar_opcode(fd, respuesta); return;
+                    }
+                } else {
+                    log_error(logger, "Query %d: No se pudo linkear %s -> %s (errno=%d)", write_bloque->file->query_id, path_fisico, path_logico, errno);
+                    free(dir_phys); free(path_fisico); free(path_logico);
+                    t_opcode respuesta = ERROR; enviar_opcode(fd, respuesta); return;
+                }
+            }
+
+            free(dir_phys);
+            free(path_fisico);
+        }
+
+        if(calcular_numero_hardlink(path_logico) > 2){
+            int nuevo_bloque_fisico = fs_alloc_block();
+            char* dir_phys = path_physical_blocks_dir(config->punto_montaje);
+            char* path_fisico_nuevo = path_physical_block(dir_phys, nuevo_bloque_fisico);
+
+            if (relink_logical_atomic(path_logico, path_fisico_nuevo) != 0) {
+                log_error(logger, "relink_logical_atomic fallo: %s => %s (errno=%d: %s)", path_logico, path_fisico_nuevo, errno, strerror(errno));
+                t_opcode respuesta = ERROR;
+                enviar_opcode(fd, respuesta);
+                // frees...
+                free(path_fisico_nuevo);
+                free(dir_phys);
+                free(path_logico);
+                return;
+            }
+
+            log_debug(logger, "link_logical_to_physical succeeded for %s -> %s", path_logico, path_fisico_nuevo);
+
+            log_debug(logger, "Calling actualizar_bloque_en_metadata for logical index %d -> phys %d", i, nuevo_bloque_fisico);
+            if (actualizar_bloque_en_metadata(write_bloque->file, i, nuevo_bloque_fisico) != 0) {
+                log_error(logger, "actualizar_bloque_en_metadata failed for %s index %d", write_bloque->file->tag, i);
+                free(path_fisico_nuevo);
+                free(dir_phys);
+                t_opcode respuesta = ERROR; enviar_opcode(fd, respuesta); return;
+            }
+            log_debug(logger, "actualizar_bloque_en_metadata succeeded for index %d", i);
+
+            free(path_fisico_nuevo);
+            free(dir_phys);
+        }
+
+        if(i == 0 && i == cantidad_bloques){
+            char* contenido_a_escribir = string_substring(write_bloque->contenido, 0, strlen(write_bloque->contenido) - (i * superblock->block_size - (write_bloque->base % superblock->block_size)));
+            escribir_en_bloque(contenido_a_escribir, path_logico, write_bloque->base);
+        } else if(i == 0 ){
+            char* contenido_a_escribir = string_substring(write_bloque->contenido, 0, superblock->block_size - (write_bloque->base % superblock->block_size));
+            escribir_en_bloque(contenido_a_escribir, path_logico, write_bloque->base);
+        } else if(i == cantidad_bloques){
+            char* contenido_a_escribir = string_substring(write_bloque->contenido, i * superblock->block_size - (write_bloque->base % superblock->block_size), strlen(write_bloque->contenido) - (i * superblock->block_size - (write_bloque->base % superblock->block_size)));
+            escribir_en_bloque(contenido_a_escribir, path_logico, 0);
+        } else {
+            char* contenido_a_escribir = string_substring(write_bloque->contenido, i * superblock->block_size - (write_bloque->base % superblock->block_size), superblock->block_size);
+            escribir_en_bloque(contenido_a_escribir, path_logico, 0);
+        }
+
+        free(path_logico);
+
+        enviar_opcode(fd, OK);
+
+        log_info(logger, "Query %d: Escritura en bloque lógico %d de %s:%s realizada con éxito", write_bloque->file->query_id, i, write_bloque->file->nombre_file, write_bloque->file->tag);
+    }    
+
+    // Actualizar TAMANIO en metadata si la escritura extendió el archivo
+    int final_write_end = write_bloque->base + (int)strlen(write_bloque->contenido);
+    char* path_file = obtener_path_file(write_bloque->file);
+    t_config* metadata = obtener_metadata_congfig(path_file);
+    int tamanio_actual = config_get_int_value(metadata, "TAMANIO");
+    config_destroy(metadata);
+    free(path_file);
+    if (final_write_end > tamanio_actual) {
+        actualizar_tamanio_en_metadata(write_bloque->file, final_write_end);
+    }
 }
 
 void leer_bloque(t_worker_handshake* id_worker, int fd, t_read_bloque* read_bloque){
-    int nro_bloque;
+    if(verificar_existencia_file_tag(read_bloque->file)!=0){
+        log_error(logger, "Query %d: Error de lectura - File:Tag no existente %s:%s", read_bloque->file->query_id, read_bloque->file->nombre_file, read_bloque->file->tag);
+        // Enviar respuesta de error al worker
+    t_opcode respuesta = ERROR;
+    enviar_opcode(fd, respuesta);
+        return;
+    }
 
-    log_info(logger, "Query %d: Bloque Lógico Leido %s:%s - Número de Bloque: %d", read_bloque->file->query_id, read_bloque->file->nombre_file, read_bloque->file->tag, nro_bloque);
+    if(verificar_limite_tamanio_file(read_bloque->file, read_bloque->base, read_bloque->tamanio)!=0){
+        // Enviar respuesta de error al worker
+    t_opcode respuesta = ERROR;
+    enviar_opcode(fd, respuesta);
+        return;
+    }
+
+    if(verificar_estado_file_tag(read_bloque->file)!=0){
+        log_error(logger, "Query %d: Error de lectura - Estado no COMMITED %s:%s", read_bloque->file->query_id, read_bloque->file->nombre_file, read_bloque->file->tag);
+        // Enviar respuesta de error al worker
+    t_opcode respuesta = ERROR;
+    enviar_opcode(fd, respuesta);
+        return;
+    }
+
+    // lectura en varios bloques si es necesario
+    int bs = superblock->block_size;
+    int first_block_num = read_bloque->base / bs;
+    int base_offset = read_bloque->base % bs;
+    int remaining = read_bloque->tamanio;
+
+    char* contenido_total = malloc(read_bloque->tamanio + 1);
+    if (!contenido_total) {
+        log_error(logger, "Query %d: Error de lectura - No hay memoria para buffer total %s:%s", read_bloque->file->query_id, read_bloque->file->nombre_file, read_bloque->file->tag);
+    t_opcode respuesta = ERROR;
+    enviar_opcode(fd, respuesta);
+        return;
+    }
+    int written_total = 0;
+
+    for (int i = 0; remaining > 0; i++) {
+        int bloque_actual_num = first_block_num + i;
+        char* path_logico = obtener_bloque_logico(read_bloque->file, bloque_actual_num * bs);
+        if (!path_logico) {
+            log_error(logger, "Query %d: Error de lectura - No se pudo obtener path bloque lógico %s:%s", read_bloque->file->query_id, read_bloque->file->nombre_file, read_bloque->file->tag);
+            free(contenido_total);
+            t_opcode respuesta = ERROR;
+            enviar_opcode(fd, respuesta);
+            return;
+        }
+
+        int offset_in_block = (i == 0) ? base_offset : 0;
+        int can_read = (i == 0) ? (bs - base_offset) : bs;
+        if (can_read > remaining) can_read = remaining;
+
+        char* contenido_parcial = leer_de_bloque(path_logico, offset_in_block, can_read);
+        if (contenido_parcial == NULL) {
+            log_error(logger, "Query %d: Error de lectura - No se pudo leer el bloque lógico %s", read_bloque->file->query_id, path_logico);
+            free(path_logico);
+            free(contenido_total);
+            t_opcode respuesta = ERROR;
+            enviar_opcode(fd, respuesta);
+            return;
+        }
+
+        memcpy(contenido_total + written_total, contenido_parcial, can_read);
+        written_total += can_read;
+        remaining -= can_read;
+
+        free(contenido_parcial);
+        free(path_logico);
+    }
+
+    contenido_total[written_total] = '\0';
+
+    // Enviar el contenido leído al worker
+    enviar_contenido(fd, contenido_total);
+
+    free(contenido_total);    
 }
 
 void eliminar_tag_file(t_worker_handshake* id_worker, int fd, t_file* file){
