@@ -36,11 +36,13 @@ int main(int argc, char** argv){
 
     // Recibir TAM_BLOQUE
     t_opcode op = recibir_opcode(fd);
+    int bs = 0;
+
     if(op != TAM_BLOQUE){
         printf("No vino TAM_BLOQUE, vino %d\n", op);
     } else {
         t_buffer* buf = recibir_buffer(fd, NULL, false);
-        int bs = buffer_read_int(buf);
+        bs = buffer_read_int(buf);
         printf("TAMANIO_BLOQUE recibido: %d\n", bs);
         buffer_destroy(buf);
     }
@@ -56,10 +58,22 @@ int main(int argc, char** argv){
     op = recibir_opcode(fd);
     printf("Resp CREAR_FILE: %d\n", op);
 
+    //TRUNCAR FILE -> AGRANDAR
+    t_buffer* btf = buffer_create(sizeof(int) + (4+strlen("testfile")) + (4+strlen("v1")) + sizeof(int));
+    buffer_add_int(btf, 1); // query_id
+    buffer_add_string(btf, strlen("testfile"), "testfile");
+    buffer_add_string(btf, strlen("v1"), "v1");
+    buffer_add_int(btf, 4*bs); // nuevo tamanio
+    crear_y_enviar_paquete(fd, TRUNCAR_FILE, btf, NULL);
+    printf("TRUNCAR_FILE enviado\n");
+    // esperar OK
+    op = recibir_opcode(fd);
+    printf("Resp TRUNCAR_FILE: %d\n", op);
+/**/
     // ESCRITURA_BLOQUE
     char* contenido = "hola mundo";
     t_buffer* bew = buffer_create(sizeof(int) + (4+strlen("testfile")) + (4+strlen("v1")) + sizeof(int) + (4+strlen(contenido)));
-    buffer_add_int(bew, 2); // query_id
+    buffer_add_int(bew, 1); // query_id
     buffer_add_string(bew, strlen("testfile"), "testfile");
     buffer_add_string(bew, strlen("v1"), "v1");
     buffer_add_int(bew, 0); // base
@@ -69,9 +83,23 @@ int main(int argc, char** argv){
     op = recibir_opcode(fd);
     printf("Resp ESCRITURA_BLOQUE: %d\n", op);
 
+   //// ESCRITURA_BLOQUE
+   //char* contenido2 = "hola mundo";
+   //t_buffer* bew2 = buffer_create(sizeof(int) + (4+strlen("testfile")) + (4+strlen("v1")) + sizeof(int) + (4+strlen(contenido2)));
+   //buffer_add_int(bew2, 1); // query_id
+   //buffer_add_string(bew2, strlen("testfile"), "testfile");
+   //buffer_add_string(bew2, strlen("v1"), "v1");
+   //buffer_add_int(bew2, 3*bs); // base
+   //buffer_add_string(bew2, strlen(contenido2), contenido2);
+   //crear_y_enviar_paquete(fd, ESCRITURA_BLOQUE, bew2, NULL);
+   //printf("ESCRITURA_BLOQUE BASE 500 enviado\n");
+   //op = recibir_opcode(fd);
+   //printf("Resp ESCRITURA_BLOQUE BASE 500: %d\n", op);
+
+
     // LECTURA_BLOQUE
     t_buffer* br = buffer_create(sizeof(int) + (4+strlen("testfile")) + (4+strlen("v1")) + sizeof(int) + sizeof(int));
-    buffer_add_int(br, 3); // query_id
+    buffer_add_int(br, 1); // query_id
     buffer_add_string(br, strlen("testfile"), "testfile");
     buffer_add_string(br, strlen("v1"), "v1");
     buffer_add_int(br, 0); // base
@@ -92,6 +120,42 @@ int main(int argc, char** argv){
     } else {
         printf("No llegó respuesta de lectura correcta\n");
     }
+
+    //// LECTURA_BLOQUE 2
+    //t_buffer* br2 = buffer_create(sizeof(int) + (4+strlen("testfile")) + (4+strlen("v1")) + sizeof(int) + sizeof(int));
+    //buffer_add_int(br2, 1); // query_id
+    //buffer_add_string(br2, strlen("testfile"), "testfile");
+    //buffer_add_string(br2, strlen("v1"), "v1");
+    //buffer_add_int(br2, 3*bs); // base
+    //buffer_add_int(br2, strlen(contenido2)); // tamanio
+    //crear_y_enviar_paquete(fd, LECTURA_BLOQUE, br2, NULL);
+    //printf("LECTURA_BLOQUE BASE 500 enviado\n");
+//
+    //// esperar RESPUESTA_LECTURA
+    //op = recibir_opcode(fd);
+    //printf("Opcode respuesta lectura: %d\n", op);
+    //if(op == RESPUESTA_LECTURA){
+    //    t_buffer* buf = recibir_buffer(fd, NULL, false);
+    //    uint32_t len;
+    //    char* msg = buffer_read_string(buf, &len);
+    //    printf("Contenido leido: %s (len=%u)\n", msg, len-1);
+    //    free(msg);
+    //    buffer_destroy(buf);
+    //} else {
+    //    printf("No llegó respuesta de lectura correcta\n");
+    //}
+
+    //TRUNCAR FILE -> ACORTAR
+    //t_buffer* btf2 = buffer_create(sizeof(int) + (4+strlen("testfile")) + (4+strlen("v1")) + sizeof(int));
+    //buffer_add_int(btf2, 1); // query_id
+    //buffer_add_string(btf2, strlen("testfile"), "testfile");
+    //buffer_add_string(btf2, strlen("v1"), "v1");
+    //buffer_add_int(btf2, 1*bs); // nuevo tamanio
+    //crear_y_enviar_paquete(fd, TRUNCAR_FILE, btf2, NULL);
+    //printf("TRUNCAR_FILE ACORTAR enviado\n");
+    //// esperar OK
+    //op = recibir_opcode(fd);
+    //printf("Resp TRUNCAR_FILE ACORTAR: %d\n", op);
 
     close(fd);
     return 0;

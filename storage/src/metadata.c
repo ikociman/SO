@@ -30,11 +30,9 @@ t_metadata* metadata_load(char* path_metadata) {
     meta->estado = estado ? strdup(estado) : strdup("");
 
     free(trimmed);
-    free(blocks_str);
     config_destroy(cnf);
     return meta;
 }
-
 int metadata_write_atomic(char* dir_path, t_metadata* meta) {
     char* final_path = NULL;
     
@@ -117,48 +115,115 @@ int agregar_bloque_en_metadata(t_file* file, int nuevo_bloque_fisico) {
 }
 
 int actualizar_bloque_en_metadata(t_file* file, int nro_bloque_logico, int nuevo_bloque_fisico) {
-    if (!file) {log_debug(logger, "ERROR EN 120");return -1;}
+    if (!file) return -1;
+
     char* path = obtener_path_file(file);
     t_config* metadata = obtener_metadata_congfig(path);
-    if (!metadata) { log_debug(logger, "ERROR EN 123");free(path); return -1; }
+    if (!metadata) { free(path); return -1; }
 
     char** blocks = config_get_array_value(metadata, "BLOCKS");
-    if (!blocks) { log_debug(logger, "ERROR EN 126");config_destroy(metadata); free(path); return -1; }
+    int count = 0;
+    if (blocks) {
+        while (blocks[count]) count++;
+    }
+    log_debug(logger, "actualizar_bloque_en_metadata: bloques_count=%d", count);
 
-    int count = 0; while (blocks[count]) count++;
-    if (nro_bloque_logico < 0 || nro_bloque_logico > count) {
-        log_debug(logger, "ERROR EN 130, fuera de rango nro_bloque_logico=%d, count=%d", nro_bloque_logico, count);
-        string_array_destroy(blocks);
+    // Si la lista está vacía, sólo aceptamos indice 0 (primer bloque)
+    if (count == 0) {
+        if (nro_bloque_logico != 0) {
+            log_debug(logger, "actualizar_bloque_en_metadata: intento de actualizar bloque lógico %d en metadata vacía", nro_bloque_logico);
+            if (blocks) string_array_destroy(blocks);
+            config_destroy(metadata);
+            free(path);
+            return -1;
+        }
+        // Construir BLOCKS con el nuevo bloque como único elemento
+        char buf[32]; snprintf(buf, sizeof(buf), "%d", nuevo_bloque_fisico);
+        char* new_blocks = strdup(buf);
+        // se espera formato en config como "[x]"
+        char* formatted = malloc(strlen(new_blocks) + 3);
+        sprintf(formatted, "[%s]", new_blocks);
+        config_set_value(metadata, "BLOCKS", formatted);
+
+        // Reconstruir estructura meta y persistir con metadata_write_atomic
+        t_metadata meta;
+        meta.tamanio = config_get_int_value(metadata, "TAMANIO");
+        meta.bloques_count = 1;
+        meta.bloques = malloc(sizeof(int));
+        meta.bloques[0] = nuevo_bloque_fisico;
+        char* estado = config_get_string_value(metadata, "ESTADO");
+        meta.estado = estado ? strdup(estado) : strdup("");
+
+        int rc = metadata_write_atomic(path, &meta);
+
+        free(formatted);
+        free(new_blocks);
+        if (meta.bloques) free(meta.bloques);
+        if (meta.estado) free(meta.estado);
+        if (blocks) string_array_destroy(blocks);
+        config_destroy(metadata);
+        free(path);
+
+        log_debug(logger, "rc: %d", rc);
+        return rc;
+    }
+
+    // Validar rango
+    if (nro_bloque_logico < 0 || nro_bloque_logico >= count) {
+        log_debug(logger, "actualizar_bloque_en_metadata: intento de actualizar bloque lógico %d fuera de rango (0..%d)", nro_bloque_logico, count - 1);
+        if (blocks) string_array_destroy(blocks);
         config_destroy(metadata);
         free(path);
         return -1;
     }
 
-    // Construir nueva representación
-    int needed = 2; // [ ]
-    for (int i = 0; i < count; i++) needed += strlen(blocks[i]) + 1;
-    char* new_blocks = malloc(needed + 1);
-    
-    if (!new_blocks) {log_debug(logger, "ERROR EN 141"); string_array_destroy(blocks); config_destroy(metadata); free(path); return -1; }
-
-    char* p = new_blocks; *p++ = '[';
+    // Actualizar el elemento en la posición indicada
+    // Construir nuevo array de strings para persistir
+    char** new_array = malloc(sizeof(char*) * (count + 1)); // +1 para NULL
     for (int i = 0; i < count; i++) {
         if (i == nro_bloque_logico) {
-            int w = sprintf(p, "%d", nuevo_bloque_fisico); p += w;
+            char tmp[32]; snprintf(tmp, sizeof(tmp), "%d", nuevo_bloque_fisico);
+            new_array[i] = strdup(tmp);
         } else {
-            int w = sprintf(p, "%s", blocks[i]); p += w;
+            new_array[i] = strdup(blocks[i]);
         }
+    }
+    new_array[count] = NULL;
+
+    // Convertir a string formateada [a,b,c]
+    int needed = 2; // [ ]
+    for (int i = 0; i < count; i++) needed += strlen(new_array[i]) + 1;
+    char* new_blocks = malloc(needed + 1);
+    char* p = new_blocks; *p++ = '[';
+    for (int i = 0; i < count; i++) {
+        int w = sprintf(p, "%s", new_array[i]); p += w;
         if (i != count - 1) *p++ = ',';
     }
     *p++ = ']'; *p = '\0';
 
     config_set_value(metadata, "BLOCKS", new_blocks);
 
+    // Reconstruir t_metadata y persistir
+    t_metadata meta;
+    meta.tamanio = config_get_int_value(metadata, "TAMANIO");
+    meta.bloques_count = count;
+    meta.bloques = malloc(sizeof(int) * count);
+    for (int i = 0; i < count; i++) meta.bloques[i] = atoi(new_array[i]);
+    char* estado = config_get_string_value(metadata, "ESTADO");
+    meta.estado = estado ? strdup(estado) : strdup("");
+
+    int rc = metadata_write_atomic(path, &meta);
+
+    // limpieza
+    for (int i = 0; i < count; i++) free(new_array[i]);
+    free(new_array);
     free(new_blocks);
-    string_array_destroy(blocks);
+    if (meta.bloques) free(meta.bloques);
+    if (meta.estado) free(meta.estado);
+    if (blocks) string_array_destroy(blocks);
     config_destroy(metadata);
     free(path);
-    return 0;
+    return rc;
 }
 
 int actualizar_tamanio_en_metadata(t_file* file, int nuevo_tamanio) {

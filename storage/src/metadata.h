@@ -10,6 +10,7 @@ typedef struct {
     char* estado;
 } t_metadata;
 
+
 t_metadata* metadata_load(char* path_metadata);
 int metadata_write_atomic(char* dir_path, t_metadata* meta);
 void metadata_free(t_metadata* meta);
