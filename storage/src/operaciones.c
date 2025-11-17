@@ -13,6 +13,8 @@ void parsear_operacion(t_worker_handshake* id_worker, int fd){
 
         log_debug(logger, "parsear_operacion: recibido opcode=%d en fd=%d", opcode, fd);
         t_buffer* buffer;
+        //retardo_operacion
+        usleep(config->retardo_operacion * 1000);
         switch (opcode)
         {
         case CREAR_FILE:{
@@ -283,6 +285,7 @@ void truncar_file(t_worker_handshake* id_worker, int fd, t_truncar_file* truncar
                 free(path);
                 return;
             }
+            log_info(logger, "## Query %d - %s:%s Se agregó el hard link del bloque lógico %d al bloque físico 0", truncar_file->file->query_id, truncar_file->file->nombre_file, truncar_file->file->tag, meta->bloques_count - 1);
         }
         log_debug(logger, "truncar_file: bloques_count ahora=%d, reescribiendo metadata...", meta->bloques_count);
         // Reescribir metadata con bloques actualizados
@@ -311,6 +314,8 @@ void truncar_file(t_worker_handshake* id_worker, int fd, t_truncar_file* truncar
                 if (unlink_logical_to_physical(bloque_fisico_path, path_logico) != 0) {
                     log_warning(logger, "Query %d: No se pudo eliminar enlace lógico %s (errno=%d)", truncar_file->file->query_id, path_logico, errno);
                 }
+                log_info(logger, "## Query %d - %s:%s Se eliminó el hard link del bloque lógico %d al bloque físico %d", truncar_file->file->query_id, truncar_file->file->nombre_file, truncar_file->file->tag, i, bloque_fisico);
+
             } else {
                 log_warning(logger, "Query %d: No se pudo obtener path_logico para indice %d al truncar", truncar_file->file->query_id, i);
             }
@@ -320,6 +325,7 @@ void truncar_file(t_worker_handshake* id_worker, int fd, t_truncar_file* truncar
                 if(fs_free_block(bloque_fisico) != 0){
                     log_warning(logger, "Query %d: No se pudo liberar bloque %d en bitmap", truncar_file->file->query_id, bloque_fisico);
                 }
+                log_info(logger, "## Query %d - Bloque Físico Liberado - Número de Bloque: %d", truncar_file->file->query_id, bloque_fisico);
             }
             free(path_logico);
             free(bloque_fisico_path);
@@ -343,6 +349,7 @@ void truncar_file(t_worker_handshake* id_worker, int fd, t_truncar_file* truncar
         log_debug(logger, "truncar_file: agregar %d bloques", bloques_a_agregar);
         for(int i = 0; i < bloques_a_agregar; i++){
             int nuevo_bloque = fs_alloc_block();
+            log_info(logger, "## Query %d - Bloque Físico Reservado - Número de Bloque: %d", truncar_file->file->query_id, nuevo_bloque);
             log_debug(logger, "truncar_file: fs_alloc_block returned %d", nuevo_bloque);
             if(nuevo_bloque < 0){
                 log_error(logger, "Query %d: Error de truncado - No se pudo asignar nuevo bloque %s:%s", truncar_file->file->query_id, truncar_file->file->nombre_file, truncar_file->file->tag);
@@ -376,6 +383,7 @@ void truncar_file(t_worker_handshake* id_worker, int fd, t_truncar_file* truncar
                 free(path);
                 return;
             }
+            log_info(logger, "## Query %d - %s:%s Se agregó el hard link del bloque lógico %d al bloque físico %d", truncar_file->file->query_id, truncar_file->file->nombre_file, truncar_file->file->tag, meta->bloques_count - 1, nuevo_bloque);
 
             free(dir_phys);
             free(path_fisico);
@@ -396,9 +404,8 @@ void truncar_file(t_worker_handshake* id_worker, int fd, t_truncar_file* truncar
 
     enviar_opcode(fd, OK);
 
-    log_debug(logger, "truncar_file: finalizado para %s:%s", truncar_file->file->nombre_file, truncar_file->file->tag);
 
-    log_info(logger, "Query %d: File Truncado %s:%s %d", truncar_file->file->query_id, truncar_file->file->nombre_file, truncar_file->file->tag, truncar_file->tamanio);
+    log_info(logger, "## Query %d - File Truncado %s:%s - Tamaño: %d", truncar_file->file->query_id, truncar_file->file->nombre_file, truncar_file->file->tag, truncar_file->tamanio);
 }
 
 void crear_copia(t_worker_handshake* id_worker, int fd, t_tag_file* tag_file){
@@ -455,6 +462,8 @@ void escribir_bloque(t_worker_handshake* id_worker, int fd, t_write_bloque* writ
 
         if(calcular_numero_hardlink(path_logico) > 1){
             int nuevo_bloque_fisico = fs_alloc_block();
+            log_info(logger, "## Query %d - Bloque Físico Reservado - Número de Bloque: %d", write_bloque->file->query_id, nuevo_bloque_fisico);
+            
             char* dir_phys = path_physical_blocks_dir(config->punto_montaje);
             char* path_fisico_nuevo = path_physical_block(dir_phys, nuevo_bloque_fisico);
 
@@ -468,6 +477,7 @@ void escribir_bloque(t_worker_handshake* id_worker, int fd, t_write_bloque* writ
                 free(path_logico);
                 return;
             }
+            log_info(logger, "## Query %d - %s:%s Se eliminó el hard link del bloque lógico %d al bloque físico anterior y se creó el hard link al nuevo bloque físico %d", write_bloque->file->query_id, write_bloque->file->nombre_file, write_bloque->file->tag, first_block + i, nuevo_bloque_fisico);
 
             log_debug(logger, "link_logical_to_physical succeeded for %s -> %s", path_logico, path_fisico_nuevo);
 
@@ -504,8 +514,10 @@ void escribir_bloque(t_worker_handshake* id_worker, int fd, t_write_bloque* writ
         free(path_logico);
 
         enviar_opcode(fd, OK);
+        //Bloque Lógico Escrito: “##<QUERY_ID> - Bloque Lógico Escrito <NOMBRE_FILE>:<TAG> - Número de Bloque: <BLOQUE>”
+        log_info(logger, "Query %d: Bloque Lógico Escrito %s:%s - Número de Bloque: %d", write_bloque->file->query_id, write_bloque->file->nombre_file, write_bloque->file->tag, first_block + i);
 
-        log_info(logger, "Query %d: Escritura en bloque lógico %d de %s:%s realizada con éxito", write_bloque->file->query_id, first_block + i, write_bloque->file->nombre_file, write_bloque->file->tag);
+        //log_info(logger, "Query %d: Escritura en bloque lógico %d de %s:%s realizada con éxito", write_bloque->file->query_id, first_block + i, write_bloque->file->nombre_file, write_bloque->file->tag);
     }
 
 }
@@ -573,6 +585,8 @@ void leer_bloque(t_worker_handshake* id_worker, int fd, t_read_bloque* read_bloq
             enviar_opcode(fd, respuesta);
             return;
         }
+        //Bloque Lógico Leído: “##<QUERY_ID> - Bloque Lógico Leído <NOMBRE_FILE>:<TAG> - Número de Bloque: <BLOQUE>”
+        log_info(logger, "Query %d: Bloque Lógico Leído %s:%s - Número de Bloque: %d", read_bloque->file->query_id, read_bloque->file->nombre_file, read_bloque->file->tag, bloque_actual_num);
 
         memcpy(contenido_total + written_total, contenido_parcial, can_read);
         written_total += can_read;
@@ -587,9 +601,118 @@ void leer_bloque(t_worker_handshake* id_worker, int fd, t_read_bloque* read_bloq
     // Enviar el contenido leído al worker
     enviar_contenido(fd, contenido_total);
 
+    log_info(logger, "Query %d: Lectura de %d bytes en %s:%s realizada con éxito", read_bloque->file->query_id, read_bloque->tamanio, read_bloque->file->nombre_file, read_bloque->file->tag);
+
     free(contenido_total);    
 }
 
 void eliminar_tag_file(t_worker_handshake* id_worker, int fd, t_file* file){
+    /* Eliminar un tag
+    Esta operación eliminará el directorio correspondiente al File:Tag indicado. Al realizar esta operación, si el bloque físico al que apunta cada bloque lógico eliminado no es referenciado por ningún otro File:Tag, deberá ser marcado como libre en el bitmap.
+     */
+
+    if(verificar_existencia_file_tag(file)!=0){
+        log_error(logger, "Query %d: Error al eliminar tag - File:Tag no existente %s:%s", file->query_id, file->nombre_file, file->tag);
+        // Enviar respuesta de error al worker
+        t_opcode respuesta = ERROR;
+        enviar_opcode(fd, respuesta);
+        return;
+    }
+
+    if(verificar_estado_file_tag(file)!=0){
+        log_error(logger, "Query %d: Error al eliminar tag - Estado no COMMITED %s:%s", file->query_id, file->nombre_file, file->tag);
+        // Enviar respuesta de error al worker
+        t_opcode respuesta = ERROR;
+        enviar_opcode(fd, respuesta);
+        return;
+    }
+
+    char* path = obtener_path_file(file);
+    char* path_metadata = malloc(strlen(path) + strlen("/metadata.config") + 1);
+    sprintf(path_metadata, "%s/metadata.config", path);
+    t_metadata* meta = metadata_load(path_metadata);
+    if(meta == NULL){
+        log_error(logger, "Query %d: Error al eliminar tag - No se pudo leer metadata %s:%s", file->query_id, file->nombre_file, file->tag);
+        // Enviar respuesta de error al worker
+        t_opcode respuesta = ERROR;
+        enviar_opcode(fd, respuesta);
+        return;
+    }
+    // Eliminar bloques lógicos y liberar bloques físicos si es necesario
+    for(int i = 0; i < meta->bloques_count; i++){
+        int bloque_fisico = meta->bloques[i];
+        char* path_logico = obtener_bloque_logico(file, i * superblock->block_size);
+        if (!path_logico) {
+            log_error(logger, "Query %d: Error al eliminar tag - No se pudo obtener path bloque lógico %s:%d", file->query_id, file->nombre_file, bloque_fisico);
+            // Enviar respuesta de error al worker
+            t_opcode respuesta = ERROR;
+            enviar_opcode(fd, respuesta);
+            return;
+        }
+
+        char* bloque_fisico_path = path_physical_block(path_physical_blocks_dir(config->punto_montaje), bloque_fisico);
+
+        // Eliminar enlace lógico al bloque físico
+        if (unlink_logical_to_physical(bloque_fisico_path, path_logico) != 0) {
+            log_warning(logger, "Query %d: No se pudo eliminar enlace lógico %s (errno=%d)", file->query_id, path_logico, errno);
+        }
+        log_info(logger, "## Query %d - %s:%s Se eliminó el hard link del bloque lógico %d al bloque físico %d", file->query_id, file->nombre_file, file->tag, i, bloque_fisico);
+
+        if(calcular_numero_hardlink(bloque_fisico_path) == 1){
+                log_debug(logger, "truncar_file: bloque físico %d sin hardlinks restantes, marcar para liberación futura", bloque_fisico);
+                if(fs_free_block(bloque_fisico) != 0){
+                    log_warning(logger, "Query %d: No se pudo liberar bloque %d en bitmap", file->query_id, bloque_fisico);
+                }
+                log_info(logger, "## Query %d - Bloque Físico Liberado - Número de Bloque: %d", file->query_id, bloque_fisico);
+            }
+
+        free(path_logico);
+        free(bloque_fisico_path);
+    }
+    metadata_free(meta);
+    // Eliminar directorio de logical_blocks
+    char* logical_blocks_dir = malloc(strlen(path) + strlen("/logical_blocks") + 1);
+    sprintf(logical_blocks_dir, "%s/logical_blocks", path);
+    //Para este punto el directorio logical_blocks ya debería estar vacío
+    if(rmdir(logical_blocks_dir) != 0){
+        log_error(logger, "Query %d: Error al eliminar tag - No se pudo eliminar directorio logical_blocks %s (errno=%d)", file->query_id, logical_blocks_dir, errno);
+        // Enviar respuesta de error al worker
+        t_opcode respuesta = ERROR;
+        enviar_opcode(fd, respuesta);
+        free(logical_blocks_dir);
+        free(path);
+        return;
+    }
+    free(logical_blocks_dir);
+
+    // Eliminar metadata
+    char* metadata_path = malloc(strlen(path) + strlen("/metadata.config") + 1);
+    sprintf(metadata_path, "%s/metadata.config", path);
+    if(remove(metadata_path) != 0){
+        log_error(logger, "Query %d: Error al eliminar tag - No se pudo eliminar metadata %s (errno=%d)", file->query_id, metadata_path, errno);
+        // Enviar respuesta de error al worker
+        t_opcode respuesta = ERROR;
+        enviar_opcode(fd, respuesta);
+        free(metadata_path);
+        free(path);
+        return;
+    }
+    free(metadata_path);
+
+    // Eliminar directorio del tag
+    if(rmdir(path) != 0){
+        log_error(logger, "Query %d: Error al eliminar tag - No se pudo eliminar directorio %s (errno=%d)", file->query_id, path, errno);
+        // Enviar respuesta de error al worker
+        t_opcode respuesta = ERROR;
+        enviar_opcode(fd, respuesta);
+        free(path);
+        return;
+    }
+
+    free(path);
+    // Enviar respuesta OK al worker
+    t_opcode respuesta = OK;
+    enviar_opcode(fd, respuesta);
+
     log_info(logger, "Query %d- Tag Eliminado %s:%s", file->query_id, file->nombre_file, file->tag);
 }

@@ -230,6 +230,8 @@ int calcular_numero_hardlink(char* path_file_tag){
 }
 
 int escribir_en_bloque(const char* contenido, const char* path_logico, int offset) {
+    //retardo_acceso_disco
+	usleep(config->retardo_acceso_bloque * 1000);
 	if (!contenido || !path_logico || offset < 0) return -1;
 
 	size_t len = strlen(contenido);
@@ -261,6 +263,8 @@ int escribir_en_bloque(const char* contenido, const char* path_logico, int offse
 }
 
 char* leer_de_bloque(const char* path_logico, int offset, int length) {
+    //retardo_acceso_disco
+	usleep(config->retardo_acceso_bloque * 1000);
 	if (!path_logico || offset < 0 || length <= 0) return NULL;
 
 	FILE* archivo = fopen(path_logico, "rb");

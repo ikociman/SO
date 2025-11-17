@@ -157,6 +157,17 @@ int main(int argc, char** argv){
     //op = recibir_opcode(fd);
     //printf("Resp TRUNCAR_FILE ACORTAR: %d\n", op);
 
+    //Eliminar TAG
+    t_buffer* bet = buffer_create(sizeof(int) + (4+strlen("testfile")) + (4+strlen("v1")));
+    buffer_add_int(bet, 1); // query_id
+    buffer_add_string(bet, strlen("testfile"), "testfile");
+    buffer_add_string(bet, strlen("v1"), "v1");
+    crear_y_enviar_paquete(fd, ELIMINAR_TAG, bet, NULL);
+    printf("ELIMINAR_TAG enviado\n");
+    // esperar OK
+    op = recibir_opcode(fd);
+    printf("Resp ELIMINAR_TAG: %d\n", op);
+
     close(fd);
     return 0;
 }

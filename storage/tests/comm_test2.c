@@ -107,6 +107,17 @@ int main(int argc, char** argv){
     } else {
         printf("No llegó respuesta de lectura correcta\n");
     }
+    //Eliminar TAG
+    t_buffer* bet = buffer_create(sizeof(int) + (4+strlen("testfile2")) + (4+strlen("v1")));
+    buffer_add_int(bet, 2); // query_id
+    buffer_add_string(bet, strlen("testfile2"), "testfile2");
+    buffer_add_string(bet, strlen("v1"), "v1");
+    crear_y_enviar_paquete(fd, ELIMINAR_TAG, bet, NULL);
+    printf("ELIMINAR_TAG enviado\n");
+    // esperar OK
+    op = recibir_opcode(fd);
+    printf("Resp ELIMINAR_TAG: %d\n", op);
+
     close(fd);
     return 0;
 }
