@@ -2,9 +2,9 @@
 #define ESTRUCTURAS_H
 
 typedef enum {
-    READY=0,
-    EXEC=1,
-    EXIT=2
+    ESTADO_READY=0,
+    ESTADO_EXEC=1,
+    ESTADO_EXIT=2
 } t_estados;
 
 typedef struct {

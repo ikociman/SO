@@ -2,6 +2,6 @@
 
 
 void agregar_a_ready(t_pcb* pcb){
-    cola_add(READY, pcb);
+    cola_add(ESTADO_READY, pcb);
     replanificar();
 }

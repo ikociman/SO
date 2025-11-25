@@ -6,7 +6,7 @@ void inicializaciones(){
 }
 
 void inicializar_colas(){
-    for (t_estados estado = READY; estado <= EXIT; estado++) {
+    for (t_estados estado = ESTADO_READY; estado <= ESTADO_EXIT; estado++) {
         cola[estado] = list_create();
         pthread_mutex_init(&mutex_cola[estado], NULL);
     }
@@ -19,7 +19,7 @@ t_pcb* nuevo_pcb(t_query_handshake* query_control, int QID, int socket_query){
     pcb->prioridad_original = query_control->prioridad;
     pcb->program_counter = 0;
     pcb->path_query = strdup(query_control->path_query);
-    pcb->estado = READY;
+    pcb->estado = ESTADO_READY;
     pcb->socket_query_control = socket_query;
     pcb->worker_fd = -1;
     pcb->tiempo_ingreso_ready = 0;
@@ -66,28 +66,43 @@ t_list* workers_libres(){
 }
 
 t_worker* asignar_worker_fifo(){
+    // Inicializa el puntero de worker en NULL
     t_worker* worker = NULL;
-    pthread_mutex_lock(&mutex_cola[READY]);
-    if(list_size(cola[READY]) > 0){
+    // Adquiere el lock de la cola READY para acceso exclusivo
+    pthread_mutex_lock(&mutex_cola[ESTADO_READY]);    
+    // Verifica si hay queries en estado READY
+    if(list_size(cola[ESTADO_READY]) > 0){
+        // Adquiere el lock de la lista de workers
         pthread_mutex_lock(&mutex_workers);
+        // Obtiene lista de workers libres (con pid_asociado == -1)
         t_list* workers_sin_pid = list_filter(workers, tiene_pid_menos_uno);
+        // Verifica si hay workers disponibles
         if(list_size(workers_sin_pid)>0){
+            // Obtiene el primer worker libre de la lista filtrada
             worker = list_get(workers_sin_pid, 0);
-            t_pcb* query_pcb = list_remove(cola[READY], 0);
-            pthread_mutex_unlock(&mutex_cola[READY]);
+            // Extrae la primera query de la cola READY (FIFO)
+            t_pcb* query_pcb = list_remove(cola[ESTADO_READY], 0);
+            // Libera el lock de READY ya que terminó de usar esa cola
+            pthread_mutex_unlock(&mutex_cola[ESTADO_READY]);
+            // Asigna el file descriptor del worker a la query
             query_pcb->worker_fd = worker->fd;
-            worker->pid_asociado = query_pcb->query_id;
-            pthread_mutex_lock(&mutex_cola[EXEC]);
-            cola_add(EXEC, query_pcb);
-            pthread_mutex_unlock(&mutex_cola[EXEC]);    
-            sem_post(&(worker->asignado));    
+            // Asocia el worker con el ID de la query
+            worker->pid_asociado = query_pcb->query_id;          
+            // Añade la query a la cola EXEC (ejecución)
+            cola_add(ESTADO_EXEC, query_pcb);
+            // Señaliza al worker que tiene una query asignada (sem_post despierta el worker)            
+            sem_post(&(worker->asignado));
         }else{
-            pthread_mutex_unlock(&mutex_cola[READY]);
+            // Si no hay workers disponibles, libera el lock de READY
+            pthread_mutex_unlock(&mutex_cola[ESTADO_READY]);
         }
+        // Libera el lock de workers
         pthread_mutex_unlock(&mutex_workers);
     }else{
-        pthread_mutex_unlock(&mutex_cola[READY]);
+        // Si no hay queries en READY, libera el lock inmediatamente
+        pthread_mutex_unlock(&mutex_cola[ESTADO_READY]);
     }
+    // Retorna el worker asignado (NULL si no se pudo asignar)
     return worker;
 }
 

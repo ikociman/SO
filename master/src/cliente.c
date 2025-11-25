@@ -46,17 +46,22 @@ void* hilo_cliente(void* arg){
                     // Esto seguro funciona con fifo, debo probar el resto
                     while(esperar_semaforos){
                         sem_wait(&(worker_struct->asignado));
-                        t_pcb* pcb = buscar_pcb_por_pid(READY, worker_struct->pid_asociado);
-                        t_buffer* buffer = contexto_dispatch(pcb->query_id, pcb->path_query, pcb->program_counter);
-                        crear_y_enviar_paquete(fd, DISPATCH, buffer, logger);
-                        bool escucha_cliente=true;
-                        while(escucha_cliente){
-                            t_opcode opcode = recibir_opcode(fd);
-                            if(opcode==ERROR){
-                                // cliente desconectado
-                                escucha_cliente=false;
-                            }else{
-                                //
+                        t_pcb* pcb = buscar_pcb_por_pid(ESTADO_EXEC, worker_struct->pid_asociado);
+                        if(pcb==NULL){
+                            log_error(logger, "## No se encontro PCB a ejecutar, revisar worker.c en hilo de cliente");
+                        }else{
+                            t_buffer* buffer = contexto_dispatch(pcb->query_id, pcb->path_query, pcb->program_counter);
+                            crear_y_enviar_paquete(fd, DISPATCH, buffer, logger);
+                            bool escucha_cliente=true;
+                            while(escucha_cliente){
+                                t_opcode opcode = recibir_opcode(fd);
+                                if(opcode==ERROR){
+                                    // cliente desconectado
+                                    escucha_cliente=false;
+                                }else{
+                                    printf("OPCODE RECIBIDO");
+                                    //
+                                }
                             }
                         }
                     }
