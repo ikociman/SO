@@ -1,6 +1,6 @@
 #include <worker.h>
 #include <includes.h>
-
+ #include <sys/ioctl.h>
 bool conectar_a_storage(void) {
     log_info(logger, "Conectando a Storage...");
     
@@ -13,22 +13,21 @@ bool conectar_a_storage(void) {
     log_info(logger, "## Conexión al Storage exitosa. IP: %s, Puerto: %d", 
              config->ip_storage, config->puerto_storage);
     
-    // Enviar identificación de Worker
+    // Enviar handshake
     uint32_t id_length = strlen(worker_id) + 1;
     uint32_t buffer_size = sizeof(uint32_t) + id_length;
     
     t_buffer* buffer = buffer_create(buffer_size);
     buffer_add_string(buffer, id_length, worker_id);
-    
     t_paquete* paquete = crear_paquete(HANDSHAKE, buffer);
     
     if (enviar_paquete(fd_storage, paquete) <= 0) {
-        log_error(logger, "Error enviando identificación a Storage");
+        log_error(logger, "Error enviando handshake a Storage");
         eliminar_paquete(paquete);
         return false;
     }
-    
     eliminar_paquete(paquete);
+    
     // Esperar confirmación
     t_opcode respuesta = recibir_opcode(fd_storage);
     if (respuesta != OK) {
@@ -44,12 +43,13 @@ bool conectar_a_storage(void) {
         return false;
     }
     
-    if (recv(fd_storage, &tam_bloque, sizeof(int), MSG_WAITALL) <= 0) {
-        log_error(logger, "Error recibiendo tamaño de bloque");
-        return false;
-    }
+    // ⬅️ CORRECCIÓN: Recibir el buffer completo
+    t_buffer* buffer_tam = recibir_buffer(fd_storage, logger, true);
+    tam_bloque = buffer_read_int(buffer_tam);
+    buffer_destroy(buffer_tam);
     
     log_info(logger, "Tamaño de bloque recibido: %d", tam_bloque);
+    
     return true;
 }
 

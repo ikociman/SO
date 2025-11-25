@@ -47,7 +47,7 @@ typedef struct {
 
 
 void ejecutar_query(int query_id, char* path_query,int pc_inicial);
-void procesar_instruccion_query(t_query_context* context);
+void procesar_instruccion(t_query_context* context);
 t_instruction* parsear_instruccion(char* linea);
 void ejecutar_instruccion(t_query_context* context, t_instruction* instruction);
 void liberar_instruccion(t_instruction* instruction);
