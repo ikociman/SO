@@ -208,6 +208,7 @@ void crear_file(t_worker_handshake* id_worker, int fd, t_file* file){
 
 void truncar_file(t_worker_handshake* id_worker, int fd, t_truncar_file* truncar_file){
     log_info(logger, "Query %d: File Truncado %s:%s %d", truncar_file->file->query_id, truncar_file->file->nombre_file, truncar_file->file->tag, truncar_file->tamanio);
+    responder_ok(fd);
 }
 
 void crear_copia(t_worker_handshake* id_worker, int fd, t_tag_file* tag_file){

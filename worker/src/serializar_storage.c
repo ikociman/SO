@@ -53,17 +53,24 @@ t_buffer* serializar_write_bloque(int query_id, char* nombre_file, char* tag, in
 }
 
 t_buffer* serializar_read_bloque(int query_id, char* nombre_file, char* tag, int nro_bloque) {
+    // Convertir número de bloque a offset
+    int base = nro_bloque * tam_bloque;
+    int tamanio = tam_bloque;
+    
     uint32_t len_file = strlen(nombre_file ? nombre_file : "") + 1;
     uint32_t len_tag = strlen(tag ? tag : "") + 1;
     
-    uint32_t buffer_size = sizeof(int) * 2 + sizeof(uint32_t) + len_file + sizeof(uint32_t) + len_tag;
+    uint32_t buffer_size = sizeof(int) * 3 + // query_id, base, tamanio
+                           sizeof(uint32_t) + len_file + 
+                           sizeof(uint32_t) + len_tag;
     
     t_buffer* buffer = buffer_create(buffer_size);
     
     buffer_add_int(buffer, query_id);
     buffer_add_string(buffer, len_file, nombre_file ? nombre_file : "");
     buffer_add_string(buffer, len_tag, tag ? tag : "");
-    buffer_add_int(buffer, nro_bloque);
+    buffer_add_int(buffer, base);
+    buffer_add_int(buffer, tamanio);
     
     return buffer;
 }

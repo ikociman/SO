@@ -20,4 +20,6 @@ bool flush_todas_las_paginas_modificadas(int query_id);
 // Carga de páginas
 int cargar_pagina(int query_id, char* file_name, char* tag_name, int numero_pagina);
 
+char* solicitar_bloque_a_storage(int query_id, char* file_name, char* tag_name, int numero_pagina);
+
 #endif // MEMORIA_WORKER_H

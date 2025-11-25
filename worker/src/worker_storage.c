@@ -60,3 +60,4 @@ void desconectar_de_storage(void) {
         fd_storage = -1;
     }
 }
+

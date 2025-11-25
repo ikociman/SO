@@ -233,21 +233,45 @@ bool escribir_bloque_a_storage(int query_id, char* file_name, char* tag_name, in
 }
 
 void* leer_bloque_de_storage(int query_id, char* file_name, char* tag_name, int numero_bloque) {
+    // Serializar solicitud
     t_buffer* buffer = serializar_read_bloque(query_id, file_name, tag_name, numero_bloque);
-    
     crear_y_enviar_paquete(fd_storage, LECTURA_BLOQUE, buffer, logger);
+    buffer_destroy(buffer); 
     
+    // Esperar respuesta
     t_opcode respuesta = recibir_opcode(fd_storage);
-    if (respuesta != OK) {
-        log_error(logger, "Error al leer bloque de storage");
+    if (respuesta != LECTURA_BLOQUE) { 
+        log_error(logger, "Error al leer bloque de storage. Esperado: %d, Recibido: %d", 
+                  LECTURA_BLOQUE, respuesta);
         return NULL;
     }
     
     // Recibir el contenido del bloque
     t_buffer* buffer_respuesta = recibir_buffer(fd_storage, logger, true);
-    void* contenido = malloc(tam_bloque);
-    memcpy(contenido, buffer_respuesta->stream, tam_bloque);
+    
+    if (buffer_respuesta->stream == (void*)-1) {
+        log_error(logger, "Error al recibir buffer de Storage");
+        buffer_destroy(buffer_respuesta);
+        return NULL;
+    }
+    
+    uint32_t contenido_len;
+    char* contenido_temp = buffer_read_string(buffer_respuesta, &contenido_len);
+    
     buffer_destroy(buffer_respuesta);
+    
+    // Ajustar al tamaño exacto del bloque
+    void* contenido = calloc(tam_bloque, 1); //  Inicializar con ceros
+    
+    if (contenido_temp) {
+        // Copiar solo hasta tam_bloque (por si Storage envía más o menos)
+        int bytes_a_copiar = (contenido_len - 1 < tam_bloque) ? (contenido_len - 1) : tam_bloque;
+        memcpy(contenido, contenido_temp, bytes_a_copiar);
+        free(contenido_temp);
+    }
+    
+    log_debug(logger, "Bloque %d leído correctamente de Storage (%d bytes)", 
+              numero_bloque, tam_bloque);
     
     return contenido;
 }
@@ -621,4 +645,36 @@ bool flush_todas_las_paginas_modificadas(int query_id) {
     
     pthread_mutex_unlock(&mutex_memoria);
     return true;
+}
+
+
+char* solicitar_bloque_a_storage(int query_id, char* file_name, char* tag_name, int numero_pagina) {
+    log_debug(logger, "Solicitando página %d de %s:%s a Storage", 
+              numero_pagina, file_name, tag_name);
+    
+    // Serializar solicitud
+    t_buffer* buffer = serializar_read_bloque(query_id, file_name, tag_name, numero_pagina);
+    
+    // Enviar a Storage
+    crear_y_enviar_paquete(fd_storage, LECTURA_BLOQUE, buffer, logger);
+    buffer_destroy(buffer);
+    
+    // Esperar respuesta
+    t_opcode respuesta = recibir_opcode(fd_storage);
+    if (respuesta != LECTURA_BLOQUE) {
+        log_error(logger, "Error al leer bloque de storage");
+        return NULL;
+    }
+    
+    // Recibir el contenido
+    t_buffer* buffer_respuesta = recibir_buffer(fd_storage, logger, true);
+    
+    uint32_t contenido_len;
+    char* contenido = buffer_read_string(buffer_respuesta, &contenido_len);
+    
+    buffer_destroy(buffer_respuesta);
+    
+    log_debug(logger, "Página %d recibida de Storage (%d bytes)", numero_pagina, contenido_len);
+    
+    return contenido; // El llamador debe hacer free()
 }
