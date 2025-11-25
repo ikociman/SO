@@ -46,6 +46,18 @@ int agregar_worker(t_worker *worker){
     return cantidad;
 }
 
+int remover_worker(t_worker *worker){
+    pthread_mutex_lock(&mutex_workers);
+    list_remove_element(workers, worker);
+    int cantidad = list_size(workers);
+    pthread_mutex_unlock(&mutex_workers);    
+    // Liberar memoria del worker
+    free(worker->id);
+    sem_destroy(&(worker->asignado));
+    free(worker);    
+    return cantidad;
+}
+
 int cantidad_de_workers(){
     pthread_mutex_lock(&mutex_workers);
     int cantidad = list_size(workers);
@@ -63,6 +75,27 @@ t_list* workers_libres(){
     t_list* workers_sin_pid = list_filter(workers, tiene_pid_menos_uno);
     pthread_mutex_unlock(&mutex_workers);
     return workers_sin_pid;
+}
+
+t_pcb* obtener_pcb_y_remover(t_estados estado_de_cola, int query_id_buscado){
+    pthread_mutex_lock(&mutex_cola[estado_de_cola]);
+    for (int i = 0; i < list_size(cola[estado_de_cola]); i++) {
+        t_pcb* pcb = (t_pcb*)list_get(cola[estado_de_cola], i);
+        if (pcb->query_id == query_id_buscado) {
+            list_remove(cola[estado_de_cola], i);
+            pthread_mutex_unlock(&mutex_cola[estado_de_cola]);
+            return pcb;
+        }
+    }
+    pthread_mutex_unlock(&mutex_cola[estado_de_cola]);
+    return NULL;
+}
+
+t_pcb* mover_entre_colas(t_estados from, t_estados to, int pid){
+    t_pcb* pcb = obtener_pcb_y_remover(from, pid);
+    pcb->estado = to;
+    cola_add(to, pcb);
+    return pcb;
 }
 
 t_worker* asignar_worker_fifo(){
@@ -87,7 +120,8 @@ t_worker* asignar_worker_fifo(){
             // Asigna el file descriptor del worker a la query
             query_pcb->worker_fd = worker->fd;
             // Asocia el worker con el ID de la query
-            worker->pid_asociado = query_pcb->query_id;          
+            worker->pid_asociado = query_pcb->query_id;  
+            query_pcb->estado = ESTADO_EXEC;        
             // Añade la query a la cola EXEC (ejecución)
             cola_add(ESTADO_EXEC, query_pcb);
             // Señaliza al worker que tiene una query asignada (sem_post despierta el worker)            
@@ -119,3 +153,4 @@ t_pcb* buscar_pcb_por_pid(t_estados estado_de_cola, int query_id_buscado){
     pthread_mutex_unlock(&mutex_cola[estado_de_cola]);
     return NULL;
 }
+

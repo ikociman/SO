@@ -1,6 +1,7 @@
 #include "cliente.h"
 
 
+
 void* hilo_cliente(void* arg){
     int fd = (int)(intptr_t)arg;
     t_opcode opcode = recibir_opcode(fd);
@@ -55,12 +56,20 @@ void* hilo_cliente(void* arg){
                             bool escucha_cliente=true;
                             while(escucha_cliente){
                                 t_opcode opcode = recibir_opcode(fd);
-                                if(opcode==ERROR){
-                                    // cliente desconectado
-                                    escucha_cliente=false;
+                                if(opcode==OK){
+                                    t_buffer* buffer = recibir_buffer(fd, logger, true);
+                                    int query_id = buffer_read_int(buffer);
+                                    log_info (logger, "## OPCODE: %d",query_id);                                                                         
+                                }else if(opcode==RESPUESTA_LECTURA){
+                                    // escucha_cliente=false;
+                                    // ACA terminamos las querys
+                                    // Toca
                                 }else{
-                                    printf("OPCODE RECIBIDO");
-                                    //
+                                    // Se desconecta el worker
+                                    escucha_cliente=false;
+                                    esperar_semaforos=false;
+                                    log_info(logger, "## Se desconecta el Worker %s - Se finaliza la Query %d - Cantidad total de Workers: %d", worker_struct->id, pcb->query_id, (list_size(workers) - 1));
+                                    remover_worker(worker_struct);
                                 }
                             }
                         }

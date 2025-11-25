@@ -12,6 +12,9 @@ int cantidad_de_workers();
 bool tiene_pid_menos_uno(void* elemento);
 t_list* workers_libres();
 t_worker* asignar_worker_fifo();
+int remover_worker(t_worker *worker);
+t_pcb* mover_entre_colas(t_estados from, t_estados to, int pid);
+t_pcb* obtener_pcb_y_remover(t_estados estado_de_cola, int query_id_buscado);
 t_pcb* buscar_pcb_por_pid(t_estados estado, int query_id_buscado);
 
 #endif

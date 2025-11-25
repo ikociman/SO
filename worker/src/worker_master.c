@@ -76,7 +76,6 @@ void atender_master(void) {
             case DISPATCH: {
                 // Recibir contexto de ejecución (query_id, path_query, PC)
                 t_buffer* buffer = recibir_buffer(fd_master, logger, true);
-                
                 int query_id = buffer_read_int(buffer);
                 uint32_t path_length;
                 char* path_query = buffer_read_string(buffer, &path_length);
