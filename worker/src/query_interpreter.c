@@ -212,7 +212,9 @@ void ejecutar_create(t_query_context* contexto, t_instruction* inst) {
     crear_y_enviar_paquete(fd_storage, CREAR_FILE, buffer, logger);
     
     // Esperar respuesta
+    printf("fd_storage: %d\n", fd_storage);
     t_opcode respuesta = recibir_opcode(fd_storage);
+    printf("Respuesta CREATE: %d\n", respuesta);
     if (respuesta != OK) {
         log_error(logger, "Query %d: Error al crear File %s:%s", 
                  contexto->query_id, inst->file_name, inst->tag_name);
@@ -235,7 +237,9 @@ void ejecutar_truncate(t_query_context* contexto, t_instruction* inst) {
     crear_y_enviar_paquete(fd_storage, TRUNCAR_FILE, buffer, logger);
     
     // Esperar respuesta
+    printf("Antes de recibir opcode TRUNCATE\n");
     t_opcode respuesta = recibir_opcode(fd_storage);
+     printf("Antes de recibir despues\n");
     if (respuesta != OK) {
         log_error(logger, "Query %d: Error al truncar File %s:%s a tamaño %d", 
                  contexto->query_id, inst->file_name, inst->tag_name, inst->tamanio);

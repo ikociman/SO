@@ -200,7 +200,10 @@ void crear_file(t_worker_handshake* id_worker, int fd, t_file* file){
              file->query_id, file->nombre_file, file->tag);
 
     // Notificar al worker que la operación se completó OK
+   
     responder_ok(fd);
+     printf("Llegue a responder OK\n");
+     printf("fd: %d\n", fd);
 }
 
 void truncar_file(t_worker_handshake* id_worker, int fd, t_truncar_file* truncar_file){
