@@ -70,6 +70,7 @@ void* hilo_cliente(void* arg){
                                     esperar_semaforos=false;
                                     log_info(logger, "## Se desconecta el Worker %s - Se finaliza la Query %d - Cantidad total de Workers: %d", worker_struct->id, pcb->query_id, (list_size(workers) - 1));
                                     remover_worker(worker_struct);
+                                    mover_entre_colas(ESTADO_EXEC, ESTADO_EXIT, pcb->query_id);
                                 }
                             }
                         }

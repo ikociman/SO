@@ -93,11 +93,33 @@ t_pcb* obtener_pcb_y_remover(t_estados estado_de_cola, int query_id_buscado){
 
 t_pcb* mover_entre_colas(t_estados from, t_estados to, int pid){
     t_pcb* pcb = obtener_pcb_y_remover(from, pid);
+    if(pcb==NULL){
+        return NULL;
+    }
     pcb->estado = to;
     cola_add(to, pcb);
+    print_colas(pcb);
     return pcb;
 }
 
+void print_colas(t_pcb* pcb){
+    if(pcb==NULL){
+        printf("\n====================================\n-> COLA READY : %d\n-  COLA EXEC : %d\n-  COLA EXIT : %d \n====================================\n", list_size(cola[ESTADO_READY]), list_size(cola[ESTADO_EXEC]), list_size(cola[ESTADO_EXIT]));
+    }else{
+        if(config->log_console){
+            switch (pcb->estado) {
+            case ESTADO_READY:
+                printf("\n============= QID : %d ==============\n-> COLA READY : %d\n-  COLA EXEC : %d\n-  COLA EXIT : %d \n====================================\n",pcb->query_id, list_size(cola[ESTADO_READY]), list_size(cola[ESTADO_EXEC]), list_size(cola[ESTADO_EXIT]));
+                break;
+            case ESTADO_EXEC:
+                printf("\n============= QID : %d ==============\n-  COLA READY : %d\n-> COLA EXEC : %d\n-  COLA EXIT : %d \n====================================\n",pcb->query_id, list_size(cola[ESTADO_READY]), list_size(cola[ESTADO_EXEC]), list_size(cola[ESTADO_EXIT]));
+                break;
+            default:
+                printf("\n============= QID : %d ==============\n-  COLA READY : %d\n-  COLA EXEC : %d\n-> COLA EXIT : %d \n====================================\n",pcb->query_id, list_size(cola[ESTADO_READY]), list_size(cola[ESTADO_EXEC]), list_size(cola[ESTADO_EXIT]));
+            }
+        }
+    }
+}
 t_worker* asignar_worker_fifo(){
     // Inicializa el puntero de worker en NULL
     t_worker* worker = NULL;
@@ -126,6 +148,7 @@ t_worker* asignar_worker_fifo(){
             cola_add(ESTADO_EXEC, query_pcb);
             // Señaliza al worker que tiene una query asignada (sem_post despierta el worker)            
             sem_post(&(worker->asignado));
+            print_colas(query_pcb);
         }else{
             // Si no hay workers disponibles, libera el lock de READY
             pthread_mutex_unlock(&mutex_cola[ESTADO_READY]);
