@@ -27,7 +27,7 @@ t_pcb* nuevo_pcb(t_query_handshake* query_control, int QID, int socket_query){
     pcb->tiempo_ultima_actualizacion_aging = 0;
     pcb->tiempo_creacion = 0;
     pcb->fue_desalojada = false;
-    pcb->solicitud_de_desalojo = false;
+    pcb->query_control_desconectada = false;
     return pcb;
 }
 
@@ -95,7 +95,7 @@ t_pcb* obtener_pcb_y_remover(t_estados estado_de_cola, int query_id_buscado){
 
 bool desalojar_proceso(t_pcb* pcb){
     int32_t opcode = DESALOJO;
-    pcb->solicitud_de_desalojo = true;
+    pcb->query_control_desconectada = true;
     if(send(pcb->worker_fd, &opcode, sizeof(int32_t), 0)){
         return true;
     }else{

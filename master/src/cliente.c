@@ -65,7 +65,7 @@ void* hilo_cliente(void* arg){
                             while(escucha_cliente){
                                 t_opcode opcode = recibir_opcode(fd);
                                 if(opcode==OK){
-                                    if(pcb->solicitud_de_desalojo == true){
+                                    if(pcb->query_control_desconectada == true){
                                         // Si es desalojo por query control desconectado
                                         escucha_cliente=false;
                                         t_buffer* buffer = recibir_buffer(fd, logger, true);
