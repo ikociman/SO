@@ -80,10 +80,12 @@ void* hilo_cliente(void* arg){
                                         log_info (logger, "## OPCODE: %d",query_id);  
                                         buffer_destroy(buffer);  
                                     }                                                                                                         
-                                }else if(opcode==RESPUESTA_LECTURA){
-                                    // escucha_cliente=false;
-                                    // ACA terminamos las querys
-                                    // Toca
+                                }else if(opcode==LECTURA_BLOQUE){
+                                    // Retransmision de lectura a query control
+                                    t_read* lectura=get_contexto_read(fd);
+                                    t_buffer* buffer = crear_contexto_read(lectura);
+                                    crear_y_enviar_paquete(pcb->socket_query_control, LECTURA, buffer, logger);
+                                    liberar_lectura(lectura);
                                 }else{
                                     // Se desconecta el worker
                                     escucha_cliente=false;

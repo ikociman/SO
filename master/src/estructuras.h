@@ -40,4 +40,11 @@ typedef struct {
     int pc;
 } dispatch;
 
+typedef struct {
+    int query_id;
+    char* file_name;    
+    char* tag_name;    
+    char* contenido;
+} t_read;
+
 #endif

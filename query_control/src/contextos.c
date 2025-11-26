@@ -12,3 +12,16 @@ t_buffer* contexto_primer_conexion_con_master(char* path_query, int prioridad){
     buffer_add_int(buffer, prioridad);
     return buffer;
 }
+
+t_read* get_contexto_read(int fd){
+    t_buffer* buffer = recibir_buffer(fd, logger, false);
+    t_read* lectura = malloc(sizeof(t_read));
+    uint32_t file_name_length;
+    lectura->file_name = buffer_read_string(buffer, &file_name_length);
+    uint32_t tag_name_length;
+    lectura->tag_name = buffer_read_string(buffer, &tag_name_length);
+    uint32_t contenido_length;
+    lectura->contenido = buffer_read_string(buffer, &contenido_length);
+    buffer_destroy(buffer);
+    return lectura;
+}

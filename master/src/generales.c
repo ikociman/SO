@@ -13,6 +13,14 @@ void inicializar_colas(){
     }
 }
 
+void liberar_lectura(t_read* r) {
+    if (r == NULL) return;
+    free(r->file_name);
+    free(r->tag_name);
+    free(r->contenido);
+    free(r);
+}
+
 t_pcb* nuevo_pcb(t_query_handshake* query_control, int QID, int socket_query){
     t_pcb* pcb = malloc(sizeof(t_pcb));
     pcb->query_id = QID;

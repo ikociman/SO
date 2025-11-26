@@ -5,7 +5,17 @@ void escucha(int fd) {
     while (loop) {
         t_opcode opcode = recibir_opcode(fd);
         switch (opcode) {
-            case OK:{
+            case LECTURA:{
+                    t_read* lectura = get_contexto_read(fd);
+                    log_info(logger, "## Lectura realizada: File %s:%s, contenido: %s",lectura->file_name,lectura->tag_name,lectura->contenido);
+                    liberar_lectura(lectura);
+                }
+                break;
+            case QUERY_FINALIZADA_SUCCESS:{
+                    // No hago nada, probablemente ni se use el OK
+                }
+                break;
+            case QUERY_FINALIZADA_ERROR:{
                     // No hago nada, probablemente ni se use el OK
                 }
                 break;
