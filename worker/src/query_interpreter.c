@@ -254,7 +254,7 @@ void ejecutar_truncate(t_query_context* contexto, t_instruction* inst) {
 void ejecutar_write(t_query_context* contexto, t_instruction* inst) {
     log_info(logger, "## Query %d: - Instrucción realizada: WRITE", contexto->query_id);
     
-    // ✅ PRIMERO validar NULL
+  
     if (!inst->contenido) {
         log_error(logger, "Query %d: Contenido NULL en WRITE", contexto->query_id);
         contexto->query_terminada = true;
