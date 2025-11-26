@@ -2,6 +2,6 @@
 #define PLANIFICADOR_H
 #include "includes.h"
 
-void replanificar();
+void* planificame_esta(void* arg);
 
 #endif

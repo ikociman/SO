@@ -2,6 +2,7 @@
 
 void inicializaciones(){
     inicializar_colas();
+    sem_init(&planificar, 0, 0);
     workers = list_create();
 }
 
@@ -26,6 +27,7 @@ t_pcb* nuevo_pcb(t_query_handshake* query_control, int QID, int socket_query){
     pcb->tiempo_ultima_actualizacion_aging = 0;
     pcb->tiempo_creacion = 0;
     pcb->fue_desalojada = false;
+    pcb->solicitud_de_desalojo = false;
     return pcb;
 }
 
@@ -89,6 +91,16 @@ t_pcb* obtener_pcb_y_remover(t_estados estado_de_cola, int query_id_buscado){
     }
     pthread_mutex_unlock(&mutex_cola[estado_de_cola]);
     return NULL;
+}
+
+bool desalojar_proceso(t_pcb* pcb){
+    int32_t opcode = DESALOJO;
+    pcb->solicitud_de_desalojo = true;
+    if(send(pcb->worker_fd, &opcode, sizeof(int32_t), 0)){
+        return true;
+    }else{
+        return false;
+    }
 }
 
 t_pcb* mover_entre_colas(t_estados from, t_estados to, int pid){

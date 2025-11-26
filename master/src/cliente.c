@@ -22,14 +22,22 @@ void* hilo_cliente(void* arg){
                     while(escucha_cliente){
                         t_opcode opcode = recibir_opcode(fd);
                         if(opcode==ERROR){
-                            // cliente desconectado
+                            // Se desconecto el Query Control
                             escucha_cliente=false;
+                            if(pcb->estado==ESTADO_READY){
+                                // Pasar query a exit
+                                log_info (logger, "## Se desconecta un Query Control. Se finaliza la Query %d con prioridad %d. Nivel multiprocesamiento %d",pcb->query_id,pcb->prioridad, list_size(workers));
+                                mover_entre_colas(ESTADO_READY, ESTADO_EXIT, pcb->query_id);
+                            }else{
+                                // Desalojar de worker y luego pasar a exit
+                                desalojar_proceso(pcb);
+                            }
                         }else{
-                            //
+                            // Aca esta todo bien, por ahora no hay que hacer narnja
                         }
                     }
                 }else{
-                    // No se pudo enviar CONFIRMACION handshake, ver que hacer
+                    // No se pudo enviar CONFIRMACION handshake, ver que hacer, implementado como medida de segutridad
                 }
             }
             break;
@@ -41,7 +49,7 @@ void* hilo_cliente(void* arg){
                     t_worker *worker_struct = nuevo_worker(worker, fd);
                     int worker_count = agregar_worker(worker_struct);
                     log_info (logger, "## Se conecta el Worker %s - Cantidad total de Workers: %d",worker->id,worker_count);
-                    replanificar();
+                    sem_post(&planificar);
                     bool esperar_semaforos=true;
 
                     // Esto seguro funciona con fifo, debo probar el resto
@@ -57,9 +65,19 @@ void* hilo_cliente(void* arg){
                             while(escucha_cliente){
                                 t_opcode opcode = recibir_opcode(fd);
                                 if(opcode==OK){
-                                    t_buffer* buffer = recibir_buffer(fd, logger, true);
-                                    int query_id = buffer_read_int(buffer);
-                                    log_info (logger, "## OPCODE: %d",query_id);                                                                         
+                                    if(pcb->solicitud_de_desalojo == true){
+                                        // Si es desalojo por query control desconectado
+                                        escucha_cliente=false;
+                                        t_buffer* buffer = recibir_buffer(fd, logger, true);
+                                        buffer_read_int(buffer);
+                                        pcb->program_counter = buffer_read_int(buffer);
+                                        log_info (logger, "## Se desconecta un Query Control. Se finaliza la Query %d con prioridad %d. Nivel multiprocesamiento %d",pcb->query_id,pcb->prioridad, list_size(workers));           
+                                        mover_entre_colas(ESTADO_EXEC, ESTADO_EXIT, pcb->query_id);
+                                    }else{
+                                        t_buffer* buffer = recibir_buffer(fd, logger, true);
+                                        int query_id = buffer_read_int(buffer);
+                                        log_info (logger, "## OPCODE: %d",query_id);    
+                                    }                                                                                                         
                                 }else if(opcode==RESPUESTA_LECTURA){
                                     // escucha_cliente=false;
                                     // ACA terminamos las querys

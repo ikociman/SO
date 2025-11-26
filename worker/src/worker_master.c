@@ -118,7 +118,7 @@ void atender_master(void) {
                 break;
             }
             
-            case OK: {
+            case DESALOJO: {
                 // Solicitud de desalojo del Master
                 pthread_mutex_lock(&query_actual.mutex);
                 

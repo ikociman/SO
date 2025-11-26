@@ -24,6 +24,7 @@ typedef struct {
     // Información adicional útil
     int tiempo_creacion;        // Para estadísticas
     bool fue_desalojada;            // Si fue desalojada alguna vez 
+    bool solicitud_de_desalojo;
 } t_pcb;
 
 typedef struct {
