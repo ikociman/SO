@@ -43,6 +43,7 @@ void buffer_add_uint32(t_buffer *buffer, uint32_t data);
 void buffer_add_uint8(t_buffer *buffer, uint8_t data);
 void buffer_add_string(t_buffer *buffer, uint32_t length, char *string);
 void buffer_add_int(t_buffer* buffer, int data);
+void buffer_add_motivo(t_buffer* buffer, t_motivo_finalizacion data);
 
 // Funciones para leer datos del buffer
 void buffer_read(t_buffer *buffer, void *data, uint32_t size);
@@ -50,6 +51,7 @@ uint32_t buffer_read_uint32(t_buffer *buffer);
 uint8_t buffer_read_uint8(t_buffer *buffer);
 int buffer_read_int(t_buffer *buffer);
 char *buffer_read_string(t_buffer *buffer, uint32_t *length);
+t_motivo_finalizacion buffer_read_motivo(t_buffer *buffer);
 
 // Funciones para manejo de paquetes
 void procesar_paquete(t_paquete *paquete);
