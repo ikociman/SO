@@ -77,6 +77,7 @@ void* hilo_cliente(void* arg){
                                         // === Va al Final de este scope, se encarga de reasignar worker
                                         liberar_worker(worker_struct);
                                     }else if(opcode==OK){
+                                        // Implica que la query termino ya sea por desalojo de query caida o por fin de query.
                                         escucha_cliente = false;
                                         if(pcb->query_control_desconectada == true){
                                             // REPLANIFICAR 
