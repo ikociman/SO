@@ -253,13 +253,17 @@ void ejecutar_truncate(t_query_context* contexto, t_instruction* inst) {
 
 void ejecutar_write(t_query_context* contexto, t_instruction* inst) {
     log_info(logger, "## Query %d: - Instrucción realizada: WRITE", contexto->query_id);
-
-    int tamanio_contenido = strlen(inst->contenido);
+    
+    // ✅ PRIMERO validar NULL
     if (!inst->contenido) {
         log_error(logger, "Query %d: Contenido NULL en WRITE", contexto->query_id);
         contexto->query_terminada = true;
         return;
     }
+    
+    
+    int tamanio_contenido = strlen(inst->contenido) + 1;  // Para incluir el salto de linea
+    
     bool resultado = escribir_memoria(contexto->query_id, inst->file_name, 
                                      inst->tag_name, inst->direccion_base, 
                                      inst->contenido, tamanio_contenido);
@@ -270,8 +274,8 @@ void ejecutar_write(t_query_context* contexto, t_instruction* inst) {
         return;
     }
     
-    
-    log_info(logger, "Query %d: WRITE ejecutado correctamente", contexto->query_id);
+    log_info(logger, "Query %d: WRITE ejecutado correctamente - %d bytes", 
+             contexto->query_id, tamanio_contenido);
 }
 
 void ejecutar_read(t_query_context* contexto, t_instruction* inst) {
