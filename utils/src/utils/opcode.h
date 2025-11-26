@@ -19,7 +19,10 @@ typedef enum{
     ELIMINAR_TAG = 15,
     DISPATCH = 16, 
     RESPUESTA_LECTURA = 17,
-    DESALOJO = 18
+    DESALOJO = 18,
+    LECTURA = 19,
+    QUERY_FINALIZADA_SUCCESS = 20,
+    QUERY_FINALIZADA_ERROR = 21
 } t_opcode;
 
 #endif // OPCODE_H

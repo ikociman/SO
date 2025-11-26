@@ -73,10 +73,12 @@ void* hilo_cliente(void* arg){
                                         pcb->program_counter = buffer_read_int(buffer);
                                         log_info (logger, "## Se desconecta un Query Control. Se finaliza la Query %d con prioridad %d. Nivel multiprocesamiento %d",pcb->query_id,pcb->prioridad, list_size(workers));           
                                         mover_entre_colas(ESTADO_EXEC, ESTADO_EXIT, pcb->query_id);
+                                        buffer_destroy(buffer);
                                     }else{
                                         t_buffer* buffer = recibir_buffer(fd, logger, true);
                                         int query_id = buffer_read_int(buffer);
-                                        log_info (logger, "## OPCODE: %d",query_id);    
+                                        log_info (logger, "## OPCODE: %d",query_id);  
+                                        buffer_destroy(buffer);  
                                     }                                                                                                         
                                 }else if(opcode==RESPUESTA_LECTURA){
                                     // escucha_cliente=false;
