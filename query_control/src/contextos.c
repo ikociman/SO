@@ -25,3 +25,15 @@ t_read* get_contexto_read(int fd){
     buffer_destroy(buffer);
     return lectura;
 }
+
+char* get_contexto_error(int fd){
+    t_buffer* buffer = recibir_buffer(fd, logger, false);
+    t_motivo_finalizacion motivo;
+    if(recv(fd, &motivo, sizeof(t_motivo_finalizacion), MSG_WAITALL) > 0){
+        buffer_destroy(buffer);
+        return motivo_to_string(motivo);
+    }else{
+        buffer_destroy(buffer);
+        return motivo_to_string(ERROR_DESCONOCIDO);
+    }
+}

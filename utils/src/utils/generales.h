@@ -3,6 +3,7 @@
 
 #include <commons/error.h>
 #include <stdlib.h>
+#include "opcode.h"
 
 // Funciones generales
 void detener_ejecucion(char* mensaje);

@@ -12,11 +12,12 @@ void escucha(int fd) {
                 }
                 break;
             case QUERY_FINALIZADA_SUCCESS:{
-                    // No hago nada, probablemente ni se use el OK
+                    log_info(logger, "## Query Finalizada - SUCCESS");
                 }
                 break;
             case QUERY_FINALIZADA_ERROR:{
-                    // No hago nada, probablemente ni se use el OK
+                    loop = false;
+                    log_info(logger, "## Query Finalizada - %s", get_contexto_error(fd));
                 }
                 break;
             default:{
