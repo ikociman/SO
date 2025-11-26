@@ -140,6 +140,13 @@ void print_colas(t_pcb* pcb){
         }
     }
 }
+
+void liberar_worker(t_worker* worker){
+    sem_post(&(worker->asignado)); 
+    worker->pid_asociado = -1;
+    sem_post(&planificar); 
+}
+
 t_worker* asignar_worker_fifo(){
     // Inicializa el puntero de worker en NULL
     t_worker* worker = NULL;

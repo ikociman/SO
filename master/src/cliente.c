@@ -66,7 +66,18 @@ void* hilo_cliente(void* arg){
                                 while(escucha_cliente){
                                     t_opcode opcode = recibir_opcode(fd);
                                     escucha_cliente=false;
-                                    if(opcode==OK){
+                                    if(opcode==ERROR){
+                                        escucha_cliente = false;
+
+                                        // No se si el opcode es ERROR!
+                                        // Depende de que datos me pase worker
+                                        // Tengo que reenviar el dato a query control
+                                        // Tengo que replanificar    
+                                        
+                                        // === Va al Final de este scope, se encarga de reasignar worker
+                                        liberar_worker(worker_struct);
+                                    }else if(opcode==OK){
+                                        escucha_cliente = false;
                                         if(pcb->query_control_desconectada == true){
                                             // REPLANIFICAR 
                                             // Si es desalojo por query control desconectado
@@ -86,10 +97,8 @@ void* hilo_cliente(void* arg){
                                             enviar_opcode(fd_qc, QUERY_FINALIZADA_SUCCESS);
                                             buffer_destroy(buffer);  
                                         }
-                                        // Replanifico, worker queda libre
-                                        sem_post(&(worker_struct->asignado)); 
-                                        worker_struct->pid_asociado = -1;
-                                        sem_post(&planificar);                                                                                                      
+                                        // Replanifico, worker queda libre   
+                                        liberar_worker(worker_struct);  // Se encarga de replanificar                                                                                          
                                     }else if(opcode==LECTURA_BLOQUE){
                                         // Retransmision de lectura a query control
                                         t_read* lectura=get_contexto_read(fd);

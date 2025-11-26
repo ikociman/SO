@@ -19,5 +19,6 @@ t_pcb* buscar_pcb_por_pid(t_estados estado, int query_id_buscado);
 void print_colas(t_pcb* pcb);
 bool desalojar_proceso(t_pcb* pcb);
 void liberar_lectura(t_read* r);
+void liberar_worker(t_worker* worker);
 
 #endif
