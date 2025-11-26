@@ -28,6 +28,7 @@ void* hilo_cliente(void* arg){
                                 // Pasar query a exit
                                 log_info (logger, "## Se desconecta un Query Control. Se finaliza la Query %d con prioridad %d. Nivel multiprocesamiento %d",pcb->query_id,pcb->prioridad, list_size(workers));
                                 mover_entre_colas(ESTADO_READY, ESTADO_EXIT, pcb->query_id);
+                                sem_post(&planificar); 
                             }else if(pcb->estado!=ESTADO_EXIT){
                                 // Desalojar de worker y luego pasar a exit
                                 desalojar_proceso(pcb);
@@ -66,7 +67,7 @@ void* hilo_cliente(void* arg){
                                 while(escucha_cliente){
                                     t_opcode opcode = recibir_opcode(fd);
                                     escucha_cliente=false;
-                                    if(opcode==ERROR_DESCONOCIDO){
+                                    if(opcode==QUERY_FINALIZADA_ERROR){
                                         escucha_cliente = false;
 
                                         // No se si el opcode es ERROR!
