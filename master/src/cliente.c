@@ -28,7 +28,7 @@ void* hilo_cliente(void* arg){
                                 // Pasar query a exit
                                 log_info (logger, "## Se desconecta un Query Control. Se finaliza la Query %d con prioridad %d. Nivel multiprocesamiento %d",pcb->query_id,pcb->prioridad, list_size(workers));
                                 mover_entre_colas(ESTADO_READY, ESTADO_EXIT, pcb->query_id);
-                            }else{
+                            }else if(pcb->estado!=ESTADO_EXIT){
                                 // Desalojar de worker y luego pasar a exit
                                 desalojar_proceso(pcb);
                             }
@@ -55,48 +55,56 @@ void* hilo_cliente(void* arg){
                     // Esto seguro funciona con fifo, debo probar el resto
                     while(esperar_semaforos){
                         sem_wait(&(worker_struct->asignado));
-                        t_pcb* pcb = buscar_pcb_por_pid(ESTADO_EXEC, worker_struct->pid_asociado);
-                        if(pcb==NULL){
-                            log_error(logger, "## No se encontro PCB a ejecutar, revisar worker.c en hilo de cliente");
-                        }else{
-                            t_buffer* buffer = contexto_dispatch(pcb->query_id, pcb->path_query, pcb->program_counter);
-                            crear_y_enviar_paquete(fd, DISPATCH, buffer, logger);
-                            bool escucha_cliente=true;
-                            while(escucha_cliente){
-                                t_opcode opcode = recibir_opcode(fd);
-                                if(opcode==OK){
-                                    if(pcb->query_control_desconectada == true){
-                                        // Si es desalojo por query control desconectado
-                                        escucha_cliente=false;
-                                        t_buffer* buffer = recibir_buffer(fd, logger, true);
-                                        buffer_read_int(buffer);
-                                        pcb->program_counter = buffer_read_int(buffer);
-                                        log_info (logger, "## Se desconecta un Query Control. Se finaliza la Query %d con prioridad %d. Nivel multiprocesamiento %d",pcb->query_id,pcb->prioridad, list_size(workers));           
-                                        mover_entre_colas(ESTADO_EXEC, ESTADO_EXIT, pcb->query_id);
-                                        buffer_destroy(buffer);
-                                    }else{
-                                        escucha_cliente=false;
-                                        t_buffer* buffer = recibir_buffer(fd, logger, true);
-                                        int query_id = buffer_read_int(buffer);
-                                        log_info (logger, "## ## Se terminó la Query %d en el Worker %s",query_id,worker_struct->id); 
-                                        enviar_opcode(pcb->socket_query_control, QUERY_FINALIZADA_SUCCESS);
-                                        mover_entre_colas(ESTADO_EXEC, ESTADO_EXIT, pcb->query_id);
-                                        buffer_destroy(buffer);  
-                                    }                                                                                                         
-                                }else if(opcode==LECTURA_BLOQUE){
-                                    // Retransmision de lectura a query control
-                                    t_read* lectura=get_contexto_read(fd);
-                                    t_buffer* buffer = crear_contexto_read(lectura);
-                                    crear_y_enviar_paquete(pcb->socket_query_control, LECTURA, buffer, logger);
-                                    liberar_lectura(lectura);
-                                }else{
-                                    // Se desconecta el worker
+                        if(worker_struct->pid_asociado != -1){
+                            t_pcb* pcb = buscar_pcb_por_pid(ESTADO_EXEC, worker_struct->pid_asociado);
+                            if(pcb==NULL){
+                                log_error(logger, "## No se encontro PCB a ejecutar, revisar worker.c en hilo de cliente");
+                            }else{
+                                t_buffer* buffer = contexto_dispatch(pcb->query_id, pcb->path_query, pcb->program_counter);
+                                crear_y_enviar_paquete(fd, DISPATCH, buffer, logger);
+                                bool escucha_cliente=true;
+                                while(escucha_cliente){
+                                    t_opcode opcode = recibir_opcode(fd);
                                     escucha_cliente=false;
-                                    esperar_semaforos=false;
-                                    log_info(logger, "## Se desconecta el Worker %s - Se finaliza la Query %d - Cantidad total de Workers: %d", worker_struct->id, pcb->query_id, (list_size(workers) - 1));
-                                    remover_worker(worker_struct);
-                                    enviar_error(pcb->socket_query_control, ERROR_DESCONEXION_WORKER);
-                                    mover_entre_colas(ESTADO_EXEC, ESTADO_EXIT, pcb->query_id);
+                                    if(opcode==OK){
+                                        if(pcb->query_control_desconectada == true){
+                                            // REPLANIFICAR 
+                                            // Si es desalojo por query control desconectado
+                                            t_buffer* buffer = recibir_buffer(fd, logger, true);
+                                            buffer_read_int(buffer);
+                                            pcb->program_counter = buffer_read_int(buffer);
+                                            log_info (logger, "## Se desconecta un Query Control. Se finaliza la Query %d con prioridad %d. Nivel multiprocesamiento %d",pcb->query_id,pcb->prioridad, list_size(workers));           
+                                            mover_entre_colas(ESTADO_EXEC, ESTADO_EXIT, pcb->query_id);
+                                            buffer_destroy(buffer);
+                                        }else{
+                                            // REPLANIFICAR                                        
+                                            t_buffer* buffer = recibir_buffer(fd, logger, true);
+                                            int query_id = buffer_read_int(buffer);
+                                            log_info (logger, "## Se terminó la Query %d en el Worker %s",query_id,worker_struct->id);                                        
+                                            int fd_qc=pcb->socket_query_control;
+                                            mover_entre_colas(ESTADO_EXEC, ESTADO_EXIT, pcb->query_id);
+                                            enviar_opcode(fd_qc, QUERY_FINALIZADA_SUCCESS);
+                                            buffer_destroy(buffer);  
+                                        }
+                                        // Replanifico, worker queda libre
+                                        sem_post(&(worker_struct->asignado)); 
+                                        worker_struct->pid_asociado = -1;
+                                        sem_post(&planificar);                                                                                                      
+                                    }else if(opcode==LECTURA_BLOQUE){
+                                        // Retransmision de lectura a query control
+                                        t_read* lectura=get_contexto_read(fd);
+                                        t_buffer* buffer = crear_contexto_read(lectura);
+                                        crear_y_enviar_paquete(pcb->socket_query_control, LECTURA, buffer, logger);
+                                        liberar_lectura(lectura);
+                                    }else{
+                                        // Se desconecta el worker
+                                        escucha_cliente=false;
+                                        esperar_semaforos=false;
+                                        log_info(logger, "## Se desconecta el Worker %s - Se finaliza la Query %d - Cantidad total de Workers: %d", worker_struct->id, pcb->query_id, (list_size(workers) - 1));
+                                        remover_worker(worker_struct);
+                                        enviar_error(pcb->socket_query_control, ERROR_DESCONEXION_WORKER);
+                                        mover_entre_colas(ESTADO_EXEC, ESTADO_EXIT, pcb->query_id);
+                                    }
                                 }
                             }
                         }
