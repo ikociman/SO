@@ -66,7 +66,7 @@ void* hilo_cliente(void* arg){
                                 while(escucha_cliente){
                                     t_opcode opcode = recibir_opcode(fd);
                                     escucha_cliente=false;
-                                    if(opcode==ERROR){
+                                    if(opcode==ERROR_DESCONOCIDO){
                                         escucha_cliente = false;
 
                                         // No se si el opcode es ERROR!
