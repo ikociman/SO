@@ -12,6 +12,7 @@ void escucha(int fd) {
                 }
                 break;
             case QUERY_FINALIZADA_SUCCESS:{
+                    loop = false;
                     log_info(logger, "## Query Finalizada - SUCCESS");
                 }
                 break;

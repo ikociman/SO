@@ -75,9 +75,12 @@ void* hilo_cliente(void* arg){
                                         mover_entre_colas(ESTADO_EXEC, ESTADO_EXIT, pcb->query_id);
                                         buffer_destroy(buffer);
                                     }else{
+                                        escucha_cliente=false;
                                         t_buffer* buffer = recibir_buffer(fd, logger, true);
                                         int query_id = buffer_read_int(buffer);
-                                        log_info (logger, "## OPCODE: %d",query_id);  
+                                        log_info (logger, "## ## Se terminó la Query %d en el Worker %s",query_id,worker_struct->id); 
+                                        enviar_opcode(pcb->socket_query_control, QUERY_FINALIZADA_SUCCESS);
+                                        mover_entre_colas(ESTADO_EXEC, ESTADO_EXIT, pcb->query_id);
                                         buffer_destroy(buffer);  
                                     }                                                                                                         
                                 }else if(opcode==LECTURA_BLOQUE){
