@@ -409,7 +409,204 @@ void truncar_file(t_worker_handshake* id_worker, int fd, t_truncar_file* truncar
 }
 
 void crear_copia(t_worker_handshake* id_worker, int fd, t_tag_file* tag_file){
-    log_info(logger, "Query %d: Tag creado %s:%s", tag_file->file_nuevo->query_id, tag_file->file_nuevo->nombre_file, tag_file->file_nuevo->tag);
+    // 1. Verificar que el File:Tag de origen existe
+    if (verificar_existencia_file_tag(tag_file->file_origen) != 0) {
+        log_error(logger, "Query %d: El File:Tag no existe: %s:%s", tag_file->file_origen->query_id, tag_file->file_origen->nombre_file, tag_file->file_origen->tag);
+        responder_error(fd);
+        return;
+    }
+
+    // 2. Verificar que el nuevo File:Tag no exista
+    if (verificar_existencia_file_tag(tag_file->file_nuevo) == 0) {
+        log_error(logger, "Query %d: El File:Tag destino ya existe: %s:%s", 
+                  tag_file->file_nuevo->query_id, 
+                  tag_file->file_nuevo->nombre_file, 
+                  tag_file->file_nuevo->tag);
+        responder_error(fd);
+        return;
+    }
+
+    // 3. Cargar metadata del origen
+    char* path_origen = obtener_path_file(tag_file->file_origen);
+    
+    int meta_path_len = snprintf(NULL, 0, "%s/metadata.config", path_origen);
+    char* meta_path_origen = malloc(meta_path_len + 1);
+    snprintf(meta_path_origen, meta_path_len + 1, "%s/metadata.config", path_origen);
+    
+    t_metadata* meta_origen = metadata_load(meta_path_origen);
+    free(meta_path_origen);
+    
+    if (meta_origen == NULL) {
+        log_error(logger, "Query %d: No se pudo leer metadata del origen %s:%s", 
+                  tag_file->file_origen->query_id, 
+                  tag_file->file_origen->nombre_file, 
+                  tag_file->file_origen->tag);
+        free(path_origen);
+        responder_error(fd);
+        return;
+    }
+
+    // Crear directorio del file destino si no existe
+    int length_file_dir = snprintf(NULL, 0, "%s/files/%s", 
+                                   config->punto_montaje, 
+                                   tag_file->file_nuevo->nombre_file);
+    char* file_dir_nuevo = malloc(length_file_dir + 1);
+    snprintf(file_dir_nuevo, length_file_dir + 1, "%s/files/%s", 
+             config->punto_montaje, 
+             tag_file->file_nuevo->nombre_file);
+    
+    if (mkdir(file_dir_nuevo, 0755) != 0 && errno != EEXIST) {
+        log_error(logger, "Query %d: No se pudo crear directorio del file: %s (errno=%d)", 
+                  tag_file->file_nuevo->query_id, file_dir_nuevo, errno);
+        free(file_dir_nuevo);
+        free(path_origen);
+        metadata_free(meta_origen);
+        responder_error(fd);
+        return;
+    }
+    free(file_dir_nuevo);
+
+    // Crear directorio del tag destino
+    char* path_destino = obtener_path_file(tag_file->file_nuevo);
+    
+    if (mkdir(path_destino, 0755) != 0) {
+        log_error(logger, "Query %d: No se pudo crear directorio del tag: %s (errno=%d)", 
+                  tag_file->file_nuevo->query_id, path_destino, errno);
+        free(path_destino);
+        free(path_origen);
+        metadata_free(meta_origen);
+        responder_error(fd);
+        return;
+    }
+
+    // Crear directorio logical_blocks
+    int length_logical_dir = snprintf(NULL, 0, "%s/logical_blocks", path_destino);
+    char* logical_dir_nuevo = malloc(length_logical_dir + 1);
+    snprintf(logical_dir_nuevo, length_logical_dir + 1, "%s/logical_blocks", path_destino);
+    
+    if (mkdir(logical_dir_nuevo, 0755) != 0) {
+        log_error(logger, "Query %d: No se pudo crear directorio logical_blocks: %s (errno=%d)", 
+                  tag_file->file_nuevo->query_id, logical_dir_nuevo, errno);
+        rmdir(path_destino); // Rollback
+        free(logical_dir_nuevo);
+        free(path_destino);
+        free(path_origen);
+        metadata_free(meta_origen);
+        responder_error(fd);
+        return;
+    }
+
+    // 5. Copiar bloques logicos (usando hardlinks)
+    char* dir_phys = path_physical_blocks_dir(config->punto_montaje);
+    
+    for (int i = 0; i < meta_origen->bloques_count; i++) {
+        int bloque_fisico = meta_origen->bloques[i];
+        
+        // Path del bloque físico
+        char* path_fisico = path_physical_block(dir_phys, bloque_fisico);
+        
+        // Path del bloque lógico destino (con padding de 6 dígitos)
+        int needed = snprintf(NULL, 0, "%s/%06d.dat", logical_dir_nuevo, i);
+        char* path_logico_nuevo = malloc(needed + 1);
+        snprintf(path_logico_nuevo, needed + 1, "%s/%06d.dat", logical_dir_nuevo, i);
+        
+        // Crear hardlink del bloque lógico al bloque físico
+        if (link(path_fisico, path_logico_nuevo) != 0) {
+            log_error(logger, "Query %d: No se pudo crear hardlink %s -> %s (errno=%d)", 
+                      tag_file->file_nuevo->query_id, path_fisico, path_logico_nuevo, errno);
+            
+            // Rollback: eliminar todo lo creado
+            for (int j = 0; j < i; j++) {
+                int len = snprintf(NULL, 0, "%s/%06d.dat", logical_dir_nuevo, j);
+                char* path_to_remove = malloc(len + 1);
+                snprintf(path_to_remove, len + 1, "%s/%06d.dat", logical_dir_nuevo, j);
+                unlink(path_to_remove);
+                free(path_to_remove);
+            }
+            rmdir(logical_dir_nuevo);
+            rmdir(path_destino);
+            
+            free(path_logico_nuevo);
+            free(path_fisico);
+            free(dir_phys);
+            free(logical_dir_nuevo);
+            free(path_destino);
+            free(path_origen);
+            metadata_free(meta_origen);
+            responder_error(fd);
+            return;
+        }
+        
+        log_info(logger, "## Query %d - %s:%s Se agregó el hard link del bloque lógico %d al bloque físico %d",
+                 tag_file->file_nuevo->query_id,
+                 tag_file->file_nuevo->nombre_file,
+                 tag_file->file_nuevo->tag,
+                 i, bloque_fisico);
+        
+        free(path_logico_nuevo);
+        free(path_fisico);
+    }
+    
+    free(dir_phys);
+    free(logical_dir_nuevo);
+
+    // 6. Crear metadata del destino con estado WORK_IN_PROGRESS
+    t_metadata* meta_nuevo = malloc(sizeof(t_metadata));
+    meta_nuevo->tamanio = meta_origen->tamanio;
+    meta_nuevo->bloques_count = meta_origen->bloques_count;
+    
+    // Copiar array de bloques
+    if (meta_origen->bloques_count > 0) {
+        meta_nuevo->bloques = malloc(sizeof(int) * meta_origen->bloques_count);
+        memcpy(meta_nuevo->bloques, meta_origen->bloques, 
+               sizeof(int) * meta_origen->bloques_count);
+    } else {
+        meta_nuevo->bloques = NULL;
+    }
+    
+    meta_nuevo->estado = strdup("WORK_IN_PROGRESS");
+
+    if (metadata_write_atomic(path_destino, meta_nuevo) != 0) {
+        log_error(logger, "Query %d: No se pudo crear metadata en %s", 
+                  tag_file->file_nuevo->query_id, path_destino);
+        
+        // Rollback completo
+        for (int i = 0; i < meta_origen->bloques_count; i++) {
+            int len = snprintf(NULL, 0, "%s/logical_blocks/%06d.dat", path_destino, i);
+            char* path_to_remove = malloc(len + 1);
+            snprintf(path_to_remove, len + 1, "%s/logical_blocks/%06d.dat", path_destino, i);
+            unlink(path_to_remove);
+            free(path_to_remove);
+        }
+        
+        int len = snprintf(NULL, 0, "%s/logical_blocks", path_destino);
+        char* logical_dir = malloc(len + 1);
+        snprintf(logical_dir, len + 1, "%s/logical_blocks", path_destino);
+        rmdir(logical_dir);
+        free(logical_dir);
+        
+        rmdir(path_destino);
+        
+        metadata_free(meta_nuevo);
+        metadata_free(meta_origen);
+        free(path_destino);
+        free(path_origen);
+        responder_error(fd);
+        return;
+    }
+
+    // 7. Limpieza y respuesta ok
+    metadata_free(meta_nuevo);
+    metadata_free(meta_origen);
+    free(path_destino);
+    free(path_origen);
+
+    log_info(logger, "## Query %d - Tag creado %s:%s", 
+             tag_file->file_nuevo->query_id, 
+             tag_file->file_nuevo->nombre_file, 
+             tag_file->file_nuevo->tag);
+
+    responder_ok(fd);
 }
 
 void commit_file_tag(t_worker_handshake* id_worker, int fd, t_file* file){
