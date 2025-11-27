@@ -303,7 +303,7 @@ void enviar_contenido(int fd, char* contenido) {
 	uint32_t len = strlen(contenido);
 	t_buffer* buffer = buffer_create(sizeof(uint32_t) + len);
 	buffer_add_string(buffer, len, contenido);
-	crear_y_enviar_paquete(fd, RESPUESTA_LECTURA, buffer, logger);
+	crear_y_enviar_paquete(fd, LECTURA_BLOQUE, buffer, logger);
 }
 
 // Crea un hard link temp -> new_physical en el mismo dir y luego renombra temp a logical_path.

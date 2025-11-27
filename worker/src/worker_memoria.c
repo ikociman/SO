@@ -236,7 +236,7 @@ void* leer_bloque_de_storage(int query_id, char* file_name, char* tag_name, int 
     // Serializar solicitud
     t_buffer* buffer = serializar_read_bloque(query_id, file_name, tag_name, numero_bloque);
     crear_y_enviar_paquete(fd_storage, LECTURA_BLOQUE, buffer, logger);
-    buffer_destroy(buffer); 
+    //buffer_destroy(buffer); 
     
     // Esperar respuesta
     t_opcode respuesta = recibir_opcode(fd_storage);
