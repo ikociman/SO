@@ -254,28 +254,20 @@ void ejecutar_truncate(t_query_context* contexto, t_instruction* inst) {
 void ejecutar_write(t_query_context* contexto, t_instruction* inst) {
     log_info(logger, "## Query %d: - Instrucción realizada: WRITE", contexto->query_id);
     
-  
-    if (!inst->contenido) {
-        log_error(logger, "Query %d: Contenido NULL en WRITE", contexto->query_id);
-        contexto->query_terminada = true;
-        return;
-    }
-    
-    
-    int tamanio_contenido = strlen(inst->contenido) + 1;  // Para incluir el salto de linea
-    
-    bool resultado = escribir_memoria(contexto->query_id, inst->file_name, 
-                                     inst->tag_name, inst->direccion_base, 
-                                     inst->contenido, tamanio_contenido);
+    // Escribir en memoria usando el sistema de memoria
+    int tamanio_contenido = strlen(inst->contenido);
+    bool resultado = escribir_memoria(contexto->query_id, inst->file_name, inst->tag_name, 
+                                     inst->direccion_base, inst->contenido, tamanio_contenido);
     
     if (!resultado) {
-        log_error(logger, "Query %d: Error al escribir en memoria", contexto->query_id);
+        log_error(logger, "Query %d: Error al escribir en memoria para %s:%s", 
+                 contexto->query_id, inst->file_name, inst->tag_name);
         contexto->query_terminada = true;
         return;
     }
     
-    log_info(logger, "Query %d: WRITE ejecutado correctamente - %d bytes", 
-             contexto->query_id, tamanio_contenido);
+    log_info(logger, "Query %d: WRITE %s:%s %d ejecutado correctamente", 
+             contexto->query_id, inst->file_name, inst->tag_name, inst->direccion_base);
 }
 
 void ejecutar_read(t_query_context* contexto, t_instruction* inst) {
@@ -367,49 +359,18 @@ void ejecutar_commit(t_query_context* contexto, t_instruction* inst) {
 void ejecutar_flush(t_query_context* contexto, t_instruction* inst) {
     log_info(logger, "## Query %d: - Instrucción realizada: FLUSH", contexto->query_id);
     
+    // Hacer flush de las páginas modificadas del File:Tag
+    bool resultado = flush_file_tag(contexto->query_id, inst->file_name, inst->tag_name);
     
-    t_file_tag* ft = file_tag_crear(inst->file_name, inst->tag_name);
-    t_tabla_paginas* tabla = obtener_tabla_paginas(gestor_tablas, ft);
-    
-    for (int i = 0; i < list_size(tabla->entradas); i++) {
-        t_entrada_pagina* entrada = list_get(tabla->entradas, i);
-        
-        if (entrada->modificado && entrada->presente) {
-           
-            void* direccion = memoria_fisica + (entrada->numero_marco * tam_bloque);
-            char* contenido_bloque = malloc(tam_bloque);
-            memcpy(contenido_bloque, direccion, tam_bloque);
-            
-            
-            t_buffer* buffer = serializar_write_bloque(
-                contexto->query_id, 
-                inst->file_name, 
-                inst->tag_name, 
-                entrada->numero_pagina,  // Número de bloque lógico
-                contenido_bloque, 
-                tam_bloque
-            );
-            
-            crear_y_enviar_paquete(fd_storage, ESCRITURA_BLOQUE, buffer, logger);
-            
-            t_opcode respuesta = recibir_opcode(fd_storage);
-            if (respuesta != OK) {
-                log_error(logger, "Query %d: Error al hacer flush del bloque %d", 
-                         contexto->query_id, entrada->numero_pagina);
-                free(contenido_bloque);
-                file_tag_destruir(ft);
-                contexto->query_terminada = true;
-                return;
-            }
-            
-            
-            entrada->modificado = false;
-            free(contenido_bloque);
-        }
+    if (!resultado) {
+        log_error(logger, "Query %d: Error al hacer flush de %s:%s", 
+                 contexto->query_id, inst->file_name, inst->tag_name);
+        contexto->query_terminada = true;
+        return;
     }
     
-    file_tag_destruir(ft);
-    log_info(logger, "Query %d: FLUSH ejecutado correctamente", contexto->query_id);
+    log_info(logger, "Query %d: FLUSH %s:%s ejecutado correctamente", 
+             contexto->query_id, inst->file_name, inst->tag_name);
 }
 
 void ejecutar_delete(t_query_context* contexto, t_instruction* inst) {
