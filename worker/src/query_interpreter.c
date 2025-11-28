@@ -254,8 +254,8 @@ void ejecutar_truncate(t_query_context* contexto, t_instruction* inst) {
 void ejecutar_write(t_query_context* contexto, t_instruction* inst) {
     log_info(logger, "## Query %d: - Instrucción realizada: WRITE", contexto->query_id);
     
-    // Escribir en memoria usando el sistema de memoria
-    int tamanio_contenido = strlen(inst->contenido);
+    
+    int tamanio_contenido = inst->tamanio_contenido;
     bool resultado = escribir_memoria(contexto->query_id, inst->file_name, inst->tag_name, 
                                      inst->direccion_base, inst->contenido, tamanio_contenido);
     

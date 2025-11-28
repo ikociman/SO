@@ -24,6 +24,7 @@ typedef struct {
     char* tag_name;
     int direccion_base;
     int tamanio;
+    int tamanio_contenido;
     char* contenido;
     char* file_destino;
     char* tag_destino;
