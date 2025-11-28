@@ -107,18 +107,7 @@ void parsear_operacion(t_worker_handshake* id_worker, int fd){
 
 void crear_file(t_worker_handshake* id_worker, int fd, t_file* file){
 
-    // 1. VALIDACIÓN: Verificar que NO existe ya
-    char* file_path = obtener_path_file(file);
-    if (access(file_path, F_OK) == 0) {
-        log_error(logger, "Query %d: El File:Tag ya existe: %s:%s", 
-                  file->query_id, file->nombre_file, file->tag);
-        free(file_path);
-        responder_error(fd);
-        return;
-    }
-    free(file_path);
-
-    // 2. CREAR ESTRUCTURA DE DIRECTORIOS
+    // 1. CREAR ESTRUCTURA DE DIRECTORIOS
 
     // Crear directorio del file: /files/<nombre_file>/
     int length_file_dir = snprintf(NULL, 0, "%s/files/%s", config->punto_montaje, file->nombre_file);
@@ -127,11 +116,18 @@ void crear_file(t_worker_handshake* id_worker, int fd, t_file* file){
              config->punto_montaje, 
              file->nombre_file);
     
-    if (mkdir(file_dir, 0755) != 0 && errno != EEXIST) {
-        log_error(logger, "Query %d: No se pudo crear directorio del file: %s (errno=%d)", 
-                  file->query_id, file_dir, errno);
+    if (mkdir(file_dir, 0755) != 0) {
+        if (errno == EEXIST) {
+            log_error(logger, "Query %d: El file ya existe: %s", 
+                      file->query_id, file->nombre_file);
+            enviar_error(fd, ERROR_FILE_PREEXISTENTE);
+        } else {
+            log_error(logger, "Query %d: No se pudo crear directorio del file: %s (errno=%d)", 
+                      file->query_id, file_dir, errno);
+            enviar_error(fd, ERROR_DESCONOCIDO);
+        }
+
         free(file_dir);
-        responder_error(fd);
         return;
     }
     free(file_dir);
@@ -148,12 +144,13 @@ void crear_file(t_worker_handshake* id_worker, int fd, t_file* file){
         if (errno == EEXIST) {
             log_error(logger, "Query %d: El tag ya existe: %s:%s", 
                       file->query_id, file->nombre_file, file->tag);
+            enviar_error(fd, ERROR_TAG_PREEXISTENTE);
         } else {
             log_error(logger, "Query %d: No se pudo crear directorio del tag: %s (errno=%d)", 
                       file->query_id, tag_dir, errno);
+            enviar_error(fd, ERROR_DESCONOCIDO);
         }
         free(tag_dir);
-        responder_error(fd);
         return;
     }
 
@@ -212,19 +209,24 @@ void crear_file(t_worker_handshake* id_worker, int fd, t_file* file){
 }
 
 void truncar_file(t_worker_handshake* id_worker, int fd, t_truncar_file* truncar_file){
-    if(verificar_existencia_file_tag(truncar_file->file)!=0){
-        log_error(logger, "Query %d: Error de truncado - File:Tag no existente %s:%s", truncar_file->file->query_id, truncar_file->file->nombre_file, truncar_file->file->tag);
+    if(verificar_existencia_file_tag(truncar_file->file) == FILE_NO_EXISTE){
+        log_error(logger, "Query %d: Error de truncado - File no existente %s", truncar_file->file->query_id, truncar_file->file->nombre_file);
+
         // Enviar respuesta de error al worker
-        t_opcode respuesta = ERROR;
-        enviar_opcode(fd, respuesta);
+        enviar_error(fd, ERROR_FILE_INEXISTENTE);
+        return;
+    } else if (verificar_existencia_file_tag(truncar_file->file) == TAG_NO_EXISTE) {
+        log_error(logger, "Query %d: Error de truncado - Tag no existente %s", truncar_file->file->query_id, truncar_file->file->tag);
+
+        // Enviar respuesta de error al worker
+        enviar_error(fd, ERROR_TAG_INEXISTENTE);
         return;
     }
 
     if(verificar_estado_file_tag(truncar_file->file)!=0){
         log_error(logger, "Query %d: Error de truncado - Estado COMMITED %s:%s", truncar_file->file->query_id, truncar_file->file->nombre_file, truncar_file->file->tag);
         // Enviar respuesta de error al worker
-        t_opcode respuesta = ERROR;
-        enviar_opcode(fd, respuesta);
+        enviar_error(fd, ERROR_ESCRITURA_NO_PERMITIDA);
         return;
     }
     log_debug(logger, "truncar_file: iniciando para %s:%s (nuevo tamaño=%d)", truncar_file->file->nombre_file, truncar_file->file->tag, truncar_file->tamanio);
@@ -354,8 +356,7 @@ void truncar_file(t_worker_handshake* id_worker, int fd, t_truncar_file* truncar
             if(nuevo_bloque < 0){
                 log_error(logger, "Query %d: Error de truncado - No se pudo asignar nuevo bloque %s:%s", truncar_file->file->query_id, truncar_file->file->nombre_file, truncar_file->file->tag);
                 // Enviar respuesta de error al worker
-                t_opcode respuesta = ERROR;
-                enviar_opcode(fd, respuesta);
+                enviar_error(fd, ERROR_ESPACIO_INSUFICIENTE);
                 metadata_free(meta);
                 free(path);
                 return;
@@ -410,19 +411,28 @@ void truncar_file(t_worker_handshake* id_worker, int fd, t_truncar_file* truncar
 
 void crear_copia(t_worker_handshake* id_worker, int fd, t_tag_file* tag_file){
     // 1. Verificar que el File:Tag de origen existe
-    if (verificar_existencia_file_tag(tag_file->file_origen) != 0) {
-        log_error(logger, "Query %d: El File:Tag no existe: %s:%s", tag_file->file_origen->query_id, tag_file->file_origen->nombre_file, tag_file->file_origen->tag);
-        responder_error(fd);
+    if(verificar_existencia_file_tag(tag_file->file_origen) == FILE_NO_EXISTE){
+        log_error(logger, "Query %d: Error al copiar - File no existente %s", tag_file->file_origen->query_id, tag_file->file_origen->nombre_file);
+
+        // Enviar respuesta de error al worker
+        enviar_error(fd, ERROR_FILE_INEXISTENTE);
+        return;
+    } else if (verificar_existencia_file_tag(tag_file->file_origen) == TAG_NO_EXISTE) {
+        log_error(logger, "Query %d: Error al copiar - Tag de origen no existente %s", tag_file->file_origen->query_id, tag_file->file_origen->tag);
+
+        // Enviar respuesta de error al worker
+        enviar_error(fd, ERROR_TAG_INEXISTENTE);
         return;
     }
 
     // 2. Verificar que el nuevo File:Tag no exista
-    if (verificar_existencia_file_tag(tag_file->file_nuevo) == 0) {
+    if (verificar_existencia_file_tag(tag_file->file_nuevo) == FILE_Y_TAG_EXISTEN) {
         log_error(logger, "Query %d: El File:Tag destino ya existe: %s:%s", 
                   tag_file->file_nuevo->query_id, 
                   tag_file->file_nuevo->nombre_file, 
                   tag_file->file_nuevo->tag);
-        responder_error(fd);
+
+        enviar_error(fd, ERROR_TAG_PREEXISTENTE);
         return;
     }
 
@@ -611,9 +621,17 @@ void crear_copia(t_worker_handshake* id_worker, int fd, t_tag_file* tag_file){
 
 void commit_file_tag(t_worker_handshake* id_worker, int fd, t_file* file){
     // 1. Verificar que el File:Tag pasado existe
-    if (verificar_existencia_file_tag(file) != 0) {
-        log_error(logger, "Query %d: El File:Tag no existe: %s:%s", file->query_id, file->nombre_file, file->tag);
-        responder_error(fd);
+    if(verificar_existencia_file_tag(file) == FILE_NO_EXISTE){
+        log_error(logger, "Query %d: Error al copiar - File no existente %s", file->query_id, file->nombre_file);
+
+        // Enviar respuesta de error al worker
+        enviar_error(fd, ERROR_FILE_INEXISTENTE);
+        return;
+    } else if (verificar_existencia_file_tag(file) == TAG_NO_EXISTE) {
+        log_error(logger, "Query %d: Error al copiar - Tag de origen no existente %s", file->query_id, file->tag);
+
+        // Enviar respuesta de error al worker
+        enviar_error(fd, ERROR_TAG_INEXISTENTE);
         return;
     }
 
@@ -659,30 +677,27 @@ void commit_file_tag(t_worker_handshake* id_worker, int fd, t_file* file){
     for (int i = 0; i < meta->bloques_count; i++) {
         int bloque_fisico_actual = meta->bloques[i];
         
-        // Construir path del bloque lógico
         char* path_logico = obtener_bloque_logico(file, i * superblock->block_size);
         if (!path_logico) {
-            log_error(logger, "Query %d: No se pudo obtener path del bloque lógico %d", file->query_id, i);
+            log_warning(logger, "Query %d: No se pudo obtener path del bloque lógico %d, se omite", 
+                       file->query_id, i);
             continue;
         }
         
-        // Leer contenido del bloque físico actual
         char* contenido_bloque = leer_de_bloque(path_logico, 0, superblock->block_size);
         if (!contenido_bloque) {
-            log_error(logger, "Query %d: No se pudo leer contenido del bloque lógico %d", file->query_id, i);
+            log_warning(logger, "Query %d: Error de lectura de bloque lógico %d, se omite", 
+                       file->query_id, i);
             free(path_logico);
             continue;
         }
         
-        // Calcular hash MD5 del contenido
         char* hash = crypto_md5(contenido_bloque, superblock->block_size);
         free(contenido_bloque);
         
-        // Cargar el archivo blocks_hash_index.config
         char* hash_index_path = path_blocks_hash_index(config->punto_montaje);
         t_config* hash_config = config_create(hash_index_path);
         
-        // Buscar si ya existe un bloque con este hash
         char* bloque_existente = NULL;
         if (hash_config && config_has_property(hash_config, hash)) {
             bloque_existente = config_get_string_value(hash_config, hash);
@@ -690,47 +705,43 @@ void commit_file_tag(t_worker_handshake* id_worker, int fd, t_file* file){
         
         if (bloque_existente) {
             // CASO 1: Hash duplicado - Deduplicar
+            int bloque_fisico_nuevo = atoi(bloque_existente + 5);
             
-            // Extraer número de bloque físico del string "blockXXXX"
-            int bloque_fisico_nuevo = atoi(bloque_existente + 5); // "block" tiene 5 caracteres
-            
-            // Solo deduplicar si el bloque físico es diferente
             if (bloque_fisico_nuevo != bloque_fisico_actual) {
-                // Construir path del nuevo bloque físico
                 char* dir_phys = path_physical_blocks_dir(config->punto_montaje);
                 char* path_fisico_nuevo = path_physical_block(dir_phys, bloque_fisico_nuevo);
+                char* path_fisico_actual = path_physical_block(dir_phys, bloque_fisico_actual);
                 
-                // Reapuntar el bloque lógico al bloque físico existente
                 if (relink_logical_atomic(path_logico, path_fisico_nuevo) == 0) {
                     log_info(logger, "## Query %d - %s:%s Bloque Lógico %d se reasigna de %d a %d",
                             file->query_id, file->nombre_file, file->tag, 
                             i, bloque_fisico_actual, bloque_fisico_nuevo);
                     
-                    // Actualizar metadata con el nuevo bloque físico
                     actualizar_bloque_en_metadata(file, i, bloque_fisico_nuevo);
                     
-                    // Liberar el bloque físico antiguo (si ya no tiene referencias)
-                    fs_free_block(bloque_fisico_actual);
+                    if (calcular_numero_hardlink(path_fisico_actual) == 1) {
+                        fs_free_block(bloque_fisico_actual);
+                        log_info(logger, "## Query %d - Bloque Físico Liberado - Número de Bloque: %d", 
+                                file->query_id, bloque_fisico_actual);
+                    }
                 } else {
-                    log_error(logger, "Query %d: Error al reapuntar bloque lógico %d", file->query_id, i);
+                    log_warning(logger, "Query %d: Error al reapuntar bloque lógico %d, se omite", 
+                              file->query_id, i);
                 }
                 
-                free(dir_phys);
+                free(path_fisico_actual);
                 free(path_fisico_nuevo);
+                free(dir_phys);
             }
         } else {
             // CASO 2: Hash nuevo - Agregar al índice
-            
-            // Construir el valor para el config: "blockXXXX"
             char block_name[16];
             snprintf(block_name, sizeof(block_name), "block%04d", bloque_fisico_actual);
             
-            // Agregar el nuevo hash al archivo
             if (hash_config) {
                 config_set_value(hash_config, hash, block_name);
                 config_save(hash_config);
             } else {
-                // Si no existe el config, crearlo
                 FILE* f = fopen(hash_index_path, "a");
                 if (f) {
                     fprintf(f, "%s=%s\n", hash, block_name);
@@ -751,25 +762,32 @@ void commit_file_tag(t_worker_handshake* id_worker, int fd, t_file* file){
 }
 
 void escribir_bloque(t_worker_handshake* id_worker, int fd, t_write_bloque* write_bloque){
-     if(verificar_existencia_file_tag(write_bloque->file)!=0){
-        log_error(logger, "Query %d: Error de escritura - File:Tag no existente %s:%s", write_bloque->file->query_id, write_bloque->file->nombre_file, write_bloque->file->tag);
+    if(verificar_existencia_file_tag(write_bloque->file) == FILE_NO_EXISTE){
+        log_error(logger, "Query %d: Error al copiar - File no existente %s", write_bloque->file->query_id, write_bloque->file->nombre_file);
+
         // Enviar respuesta de error al worker
-    t_opcode respuesta = ERROR;
-    enviar_opcode(fd, respuesta);
+        enviar_error(fd, ERROR_FILE_INEXISTENTE);
+        return;
+    } else if (verificar_existencia_file_tag(write_bloque->file) == TAG_NO_EXISTE) {
+        log_error(logger, "Query %d: Error al copiar - Tag de origen no existente %s", write_bloque->file->query_id, write_bloque->file->tag);
+
+        // Enviar respuesta de error al worker
+        enviar_error(fd, ERROR_TAG_INEXISTENTE);
         return;
     }
 
     if(verificar_limite_tamanio_file(write_bloque->file, write_bloque->base, strlen(write_bloque->contenido))!=0){
+        log_error(logger, "Query %d: Error al escribir - Fuera de limite", write_bloque->file->query_id);
+
         // Enviar respuesta de error al worker
-    t_opcode respuesta = ERROR;
-    enviar_opcode(fd, respuesta);
+        enviar_error(fd, ERROR_FUERA_DE_LIMITE);
         return;
     }
 
     if(verificar_estado_file_tag(write_bloque->file)!=0){
+
         // Enviar respuesta de error al worker
-    t_opcode respuesta = ERROR;
-    enviar_opcode(fd, respuesta);
+        enviar_error(fd, ERROR_ESCRITURA_NO_PERMITIDA);
         return;
     }
 
@@ -857,18 +875,24 @@ void escribir_bloque(t_worker_handshake* id_worker, int fd, t_write_bloque* writ
 }
 
 void leer_bloque(t_worker_handshake* id_worker, int fd, t_read_bloque* read_bloque){
-    if(verificar_existencia_file_tag(read_bloque->file)!=0){
-        log_error(logger, "Query %d: Error de lectura - File:Tag no existente %s:%s", read_bloque->file->query_id, read_bloque->file->nombre_file, read_bloque->file->tag);
+    if(verificar_existencia_file_tag(read_bloque->file) == FILE_NO_EXISTE){
+        log_error(logger, "Query %d: Error al copiar - File no existente %s", read_bloque->file->query_id, read_bloque->file->nombre_file);
+
         // Enviar respuesta de error al worker
-    t_opcode respuesta = ERROR;
-    enviar_opcode(fd, respuesta);
+        enviar_error(fd, ERROR_FILE_INEXISTENTE);
+        return;
+    } else if (verificar_existencia_file_tag(read_bloque->file) == TAG_NO_EXISTE) {
+        log_error(logger, "Query %d: Error al copiar - Tag de origen no existente %s", read_bloque->file->query_id, read_bloque->file->tag);
+
+        // Enviar respuesta de error al worker
+        enviar_error(fd, ERROR_TAG_INEXISTENTE);
         return;
     }
 
     if(verificar_limite_tamanio_file(read_bloque->file, read_bloque->base, read_bloque->tamanio)!=0){
+        log_error(logger, "Query %d: Error al leer - Fuera de limite", read_bloque->file->query_id);
         // Enviar respuesta de error al worker
-    t_opcode respuesta = ERROR;
-    enviar_opcode(fd, respuesta);
+        enviar_error(fd, ERROR_FUERA_DE_LIMITE);
         return;
     }
 
@@ -945,11 +969,17 @@ void eliminar_tag_file(t_worker_handshake* id_worker, int fd, t_file* file){
     Esta operación eliminará el directorio correspondiente al File:Tag indicado. Al realizar esta operación, si el bloque físico al que apunta cada bloque lógico eliminado no es referenciado por ningún otro File:Tag, deberá ser marcado como libre en el bitmap.
      */
 
-    if(verificar_existencia_file_tag(file)!=0){
-        log_error(logger, "Query %d: Error al eliminar tag - File:Tag no existente %s:%s", file->query_id, file->nombre_file, file->tag);
+    if(verificar_existencia_file_tag(file) == FILE_NO_EXISTE){
+        log_error(logger, "Query %d: Error al copiar - File no existente %s", file->query_id, file->nombre_file);
+
         // Enviar respuesta de error al worker
-        t_opcode respuesta = ERROR;
-        enviar_opcode(fd, respuesta);
+        enviar_error(fd, ERROR_FILE_INEXISTENTE);
+        return;
+    } else if (verificar_existencia_file_tag(file) == TAG_NO_EXISTE) {
+        log_error(logger, "Query %d: Error al copiar - Tag de origen no existente %s", file->query_id, file->tag);
+
+        // Enviar respuesta de error al worker
+        enviar_error(fd, ERROR_TAG_INEXISTENTE);
         return;
     }
 

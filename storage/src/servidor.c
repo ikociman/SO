@@ -83,3 +83,17 @@ int enviar_tamanio_bloque(int fd){
     // indicar éxito.
     return 1;
 }
+
+t_buffer* crear_contexto_error(t_motivo_finalizacion motivo){
+    // Calcular tamaño del buffer: 4 bytes (longitud del string) + path + 4 bytes (pc) + 4 bytes (pid)
+    uint32_t buffer_size = sizeof(t_motivo_finalizacion);    
+    // Crear buffer
+    t_buffer* buffer = buffer_create(buffer_size); 
+    buffer_add_motivo(buffer, motivo);
+    return buffer;
+}
+
+void enviar_error(int fd, t_motivo_finalizacion motivo){
+    t_buffer* buffer = crear_contexto_error(motivo);
+    crear_y_enviar_paquete(fd, QUERY_FINALIZADA_ERROR, buffer, logger);
+}

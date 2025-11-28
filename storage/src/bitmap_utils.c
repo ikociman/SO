@@ -98,12 +98,38 @@ int unlink_logical_to_physical(const char* physical_path, const char* logical_pa
     return 0;
 }
 
-//VERIFICACION DE EXISTENCIA DE FILE:TAG si existe devuelve 0, sino -1
-int verificar_existencia_file_tag(t_file* file){
-    char* path = obtener_path_file(file);
-    int exists = (access(path, F_OK) == 0);
-    free(path);
-    return exists ? 0 : -1;
+    //VERIFICACION DE EXISTENCIA DE FILE:TAG si existe devuelve 0, sino -1
+verificacion_t verificar_existencia_file_tag(t_file* file) {
+    // Path al file
+    int size_file = snprintf(NULL, 0, "%s/files/%s",
+        config->punto_montaje,
+        file->nombre_file
+    );
+    char* path_file = malloc(size_file + 1);
+    sprintf(path_file, "%s/files/%s",
+        config->punto_montaje,
+        file->nombre_file
+    );
+
+    if (access(path_file, F_OK) != 0) {
+        free(path_file);
+        return FILE_NO_EXISTE;
+    }
+
+    // Path al tag dentro del file
+    int size_tag = snprintf(NULL, 0, "%s/%s", path_file, file->tag);
+    char* path_tag = malloc(size_tag + 1);
+    sprintf(path_tag, "%s/%s", path_file, file->tag);
+
+    free(path_file);
+
+    if (access(path_tag, F_OK) != 0) {
+        free(path_tag);
+        return TAG_NO_EXISTE;
+    }
+
+    free(path_tag);
+    return FILE_Y_TAG_EXISTEN;
 }
 
 int verificar_limite_tamanio_file(t_file* file, int offset, int tamanio) {
