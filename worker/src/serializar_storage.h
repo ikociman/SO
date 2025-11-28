@@ -1,11 +1,6 @@
 #ifndef SERIALIZAR_STORAGE_H
-
 #define SERIALIZAR_STORAGE_H
-
-
-
 #include "includes.h"
-
 
 
 

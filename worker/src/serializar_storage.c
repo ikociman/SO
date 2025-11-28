@@ -32,7 +32,7 @@ t_buffer* serializar_truncar_file(int query_id, char* nombre_file, char* tag, in
     return buffer;
 }
 
-t_buffer* serializar_write_bloque(int query_id, char* nombre_file, char* tag, int nro_bloque, void* contenido, int tam_contenido) {
+t_buffer* serializar_write_bloque(int query_id, char* nombre_file, char* tag, int nro_bloque, char* contenido, int tam_contenido) {
     uint32_t len_file = strlen(nombre_file ? nombre_file : "") + 1;
     uint32_t len_tag = strlen(tag ? tag : "") + 1;
     
