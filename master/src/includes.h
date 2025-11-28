@@ -6,6 +6,7 @@
 #include "config.h"
 #include <pthread.h>
 #include <commons/collections/list.h>
+#include <commons/temporal.h>
 #include "estructuras.h"
 #include "planificador.h"
 #include "variables_globales.h"

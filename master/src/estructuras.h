@@ -20,7 +20,7 @@ typedef struct {
     int worker_fd;
     int tiempo_ingreso_ready;
     int tiempo_ultima_actualizacion_aging;
-    int tiempo_creacion;
+    int64_t timestamp_ingreso_ready;
     bool fue_desalojada;
     bool query_control_desconectada;
     bool solicitud_desalojo;

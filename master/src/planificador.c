@@ -63,10 +63,34 @@ void* planificame_esta(void* arg){
     return NULL;
 }
 
+
 void* aplicar_aging(void* arg){
     while(true) {
+        bool prioridad_aging=false;
         usleep(config->tiempo_aging * 1000); // Convertir a microsegundos
-        printf("Aplicando Aging\n\n\n");
+        pthread_mutex_lock(&mutex_cola[ESTADO_READY]);
+        if(list_size(cola[ESTADO_READY])>0){
+            t_temporal* temp = temporal_create();
+            int64_t ahora = temporal_gettime(temp);        
+            for(int i = 0; i < list_size(cola[ESTADO_READY]); i++) {
+                t_pcb* proc = list_get(cola[ESTADO_READY], i);
+                int64_t tiempo_en_ready = ahora - proc->timestamp_ingreso_ready;                
+                if(tiempo_en_ready >= config->tiempo_aging) {
+                    int prioridad_anterior = proc->prioridad;                    
+                    if(proc->prioridad > 0) {
+                        prioridad_aging=true;
+                        proc->prioridad--;
+                        log_info(logger, "## %d Cambio de prioridad: %d - %d", proc->query_id, prioridad_anterior, proc->prioridad);
+                    }                    
+                    proc->timestamp_ingreso_ready = ahora; // Reset al tiempo actual
+                }
+            }
+            temporal_destroy(temp);
+        }
+        pthread_mutex_unlock(&mutex_cola[ESTADO_READY]);
+        if(prioridad_aging){
+            sem_post(&planificar);
+        }
     }
 }
 

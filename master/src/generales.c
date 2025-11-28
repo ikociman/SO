@@ -29,6 +29,9 @@ void liberar_lectura(t_read* r) {
 
 t_pcb* nuevo_pcb(t_query_handshake* query_control, int QID, int socket_query){
     t_pcb* pcb = malloc(sizeof(t_pcb));
+    t_temporal* temp = temporal_create();
+    pcb->timestamp_ingreso_ready = temporal_gettime(temp);
+    temporal_destroy(temp);
     pcb->query_id = QID;
     pcb->prioridad = query_control->prioridad;
     pcb->prioridad_original = query_control->prioridad;
@@ -39,7 +42,6 @@ t_pcb* nuevo_pcb(t_query_handshake* query_control, int QID, int socket_query){
     pcb->worker_fd = -1;
     pcb->tiempo_ingreso_ready = 0;
     pcb->tiempo_ultima_actualizacion_aging = 0;
-    pcb->tiempo_creacion = 0;
     pcb->fue_desalojada = false;
     pcb->query_control_desconectada = false;
     pcb->solicitud_desalojo = false;
@@ -131,6 +133,11 @@ t_pcb* mover_entre_colas(t_estados from, t_estados to, int pid){
     }
     if(to==ESTADO_EXIT){
         pcb->worker = NULL;
+    }
+    if(to==ESTADO_READY && from==ESTADO_EXEC){
+        t_temporal* temp = temporal_create();
+        pcb->timestamp_ingreso_ready = temporal_gettime(temp);
+        temporal_destroy(temp);
     }
     pcb->estado = to;
     cola_add(to, pcb);
