@@ -432,14 +432,14 @@ bool leer_memoria(int query_id, char* file_name, char* tag_name, int direccion_b
             bytes_a_leer = tamanio - bytes_leidos;
         }
         
-        // Buscar la página en la tabla
+        
         t_file_tag* ft = file_tag_crear(file_name, tag_name);
         t_tabla_paginas* tabla = obtener_tabla_paginas(gestor_tablas, ft);
         t_entrada_pagina* entrada = tabla_buscar_entrada(tabla, numero_pagina);
         
         int marco;
         if (!entrada || !entrada->presente) {
-            // Page fault - cargar la página
+            
             pthread_mutex_unlock(&mutex_memoria);
             marco = cargar_pagina(query_id, file_name, tag_name, numero_pagina);
             pthread_mutex_lock(&mutex_memoria);
@@ -453,26 +453,26 @@ bool leer_memoria(int query_id, char* file_name, char* tag_name, int direccion_b
             marco = entrada->numero_marco;
         }
         
-        // Aplicar retardo de memoria
+        
         usleep(config->retardo_memoria * 1000);
         
         // Leer de memoria física
         void* direccion_fisica = memoria_fisica + (marco * tam_bloque) + offset_pagina;
         memcpy(buffer_destino + bytes_leidos, direccion_fisica, bytes_a_leer);
         
-        // Log de lectura
+        
         char valor_str[bytes_a_leer + 1];
         memcpy(valor_str, direccion_fisica, bytes_a_leer);
         valor_str[bytes_a_leer] = '\0';
-        log_info(logger, "Query %d: Acción: LEER - Dirección Física: %ld - Valor: %s",
+        log_info(logger, "Query %d: Acción: LEER - Dirección Física: %d - Valor: %s",
                 query_id, (marco * tam_bloque) + offset_pagina, valor_str);
         
-        // Actualizar bits de referencia
+        
         if (entrada) {
             entrada->referenciado = true;
         }
         
-        // Actualizar LRU si corresponde
+        
         t_info_marco* info_marco = buscar_info_marco(marco);
         if (info_marco) {
             info_marco->referenciado = true;
@@ -536,7 +536,7 @@ bool escribir_memoria(int query_id, char* file_name, char* tag_name, int direcci
         char valor_str[bytes_a_escribir + 1];
         memcpy(valor_str, buffer_origen + bytes_escritos, bytes_a_escribir);
         valor_str[bytes_a_escribir] = '\0';
-        log_info(logger, "Query %d: Acción: ESCRIBIR - Dirección Física: %ld - Valor: %s",
+        log_info(logger, "Query %d: Acción: ESCRIBIR - Dirección Física: %d - Valor: %s",
                 query_id, (marco * tam_bloque) + offset_pagina, valor_str);
         
         // Marcar página como modificada

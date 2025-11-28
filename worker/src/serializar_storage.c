@@ -35,13 +35,15 @@ t_buffer* serializar_truncar_file(int query_id, char* nombre_file, char* tag, in
 t_buffer* serializar_write_bloque(int query_id, char* nombre_file, char* tag, int nro_bloque, void* contenido, int tam_contenido) {
     uint32_t len_file = strlen(nombre_file ? nombre_file : "") + 1;
     uint32_t len_tag = strlen(tag ? tag : "") + 1;
-
+    
+   
     int base = nro_bloque * tam_bloque;
-       
-    uint32_t buffer_size = sizeof(int) * 2 +                    
-                           sizeof(uint32_t) + len_file +         
-                           sizeof(uint32_t) + len_tag +          
-                           sizeof(uint32_t) + tam_contenido;     
+    
+    
+    uint32_t buffer_size = sizeof(int) * 2 +                    // query_id, base
+                           sizeof(uint32_t) + len_file +         // file
+                           sizeof(uint32_t) + len_tag +          // tag
+                           sizeof(uint32_t) + (uint32_t)tam_contenido;  
     
     t_buffer* buffer = buffer_create(buffer_size);
     
@@ -50,27 +52,22 @@ t_buffer* serializar_write_bloque(int query_id, char* nombre_file, char* tag, in
     buffer_add_string(buffer, len_tag, tag ? tag : "");
     buffer_add_int(buffer, base);
     
-
-    char* contenido_temp = malloc(tam_contenido + 1);
-    memcpy(contenido_temp, contenido, tam_contenido);
-    contenido_temp[tam_contenido] = '\0';
     
-    buffer_add_string(buffer, contenido_temp, tam_contenido + 1);
-    
-    free(contenido_temp);
+    buffer_add_uint32(buffer, (uint32_t)tam_contenido);  
+    buffer_add(buffer, contenido, (uint32_t)tam_contenido);  
     
     return buffer;
 }
 
 t_buffer* serializar_read_bloque(int query_id, char* nombre_file, char* tag, int nro_bloque) {
-    
+    // Convertir número de bloque a offset (base)
     int base = nro_bloque * tam_bloque;
     int tamanio = tam_bloque;
     
     uint32_t len_file = strlen(nombre_file ? nombre_file : "") + 1;
     uint32_t len_tag = strlen(tag ? tag : "") + 1;
     
-    uint32_t buffer_size = sizeof(int) * 3 + 
+    uint32_t buffer_size = sizeof(int) * 3 +           // query_id, base, tamanio
                            sizeof(uint32_t) + len_file + 
                            sizeof(uint32_t) + len_tag;
     
