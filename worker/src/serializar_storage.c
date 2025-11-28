@@ -51,10 +51,8 @@ t_buffer* serializar_write_bloque(int query_id, char* nombre_file, char* tag, in
     buffer_add_string(buffer, len_file, nombre_file ? nombre_file : "");
     buffer_add_string(buffer, len_tag, tag ? tag : "");
     buffer_add_int(buffer, base);
-    
-    
-    buffer_add_uint32(buffer, (uint32_t)tam_contenido);  
-    buffer_add(buffer, contenido, (uint32_t)tam_contenido);  
+    buffer_add_uint32(buffer, tam_contenido);
+    buffer_add(buffer, contenido, tam_contenido);     
     
     return buffer;
 }

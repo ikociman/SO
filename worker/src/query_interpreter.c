@@ -119,6 +119,7 @@ t_instruction* parsear_instruccion(char* linea) {
         }
         if (tokens[3]) {
             inst->contenido = string_duplicate(tokens[3]);
+            inst->tamanio_contenido = strlen(tokens[3]);
         }
     } else if (strcmp(tokens[0], "READ") == 0) {
         inst->type = INST_READ;
