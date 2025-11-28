@@ -11,6 +11,12 @@ void inicializar_colas(){
         cola[estado] = list_create();
         pthread_mutex_init(&mutex_cola[estado], NULL);
     }
+    pthread_mutex_init(&mutex_workers, NULL);
+    pthread_mutex_init(&desalojo, NULL);
+    pthread_mutex_init(&desalojo_rta, NULL);
+    pthread_mutex_init(&mutex_pid, NULL);
+    pthread_mutex_lock(&desalojo);
+    pthread_mutex_lock(&desalojo_rta);
 }
 
 void liberar_lectura(t_read* r) {
@@ -36,6 +42,8 @@ t_pcb* nuevo_pcb(t_query_handshake* query_control, int QID, int socket_query){
     pcb->tiempo_creacion = 0;
     pcb->fue_desalojada = false;
     pcb->query_control_desconectada = false;
+    pcb->solicitud_desalojo = false;
+    pcb->worker = NULL;
     return pcb;
 }
 
@@ -45,6 +53,7 @@ t_worker* nuevo_worker(t_worker_handshake* worker, int socket_worker){
     workerScope->fd = socket_worker;
     sem_init(&(workerScope->asignado), 0, 0);
     workerScope->pid_asociado = -1;
+    workerScope->pcb = NULL;
     return workerScope;
 }
 
@@ -101,9 +110,13 @@ t_pcb* obtener_pcb_y_remover(t_estados estado_de_cola, int query_id_buscado){
     return NULL;
 }
 
-bool desalojar_proceso(t_pcb* pcb){
+bool desalojar_proceso(t_pcb* pcb, bool query_control_desconectado){
     int32_t opcode = DESALOJO;
-    pcb->query_control_desconectada = true;
+    if(query_control_desconectado){
+        pcb->query_control_desconectada = true;
+    }else{
+        pcb->solicitud_desalojo = true;
+    }    
     if(send(pcb->worker_fd, &opcode, sizeof(int32_t), 0)){
         return true;
     }else{
@@ -115,6 +128,9 @@ t_pcb* mover_entre_colas(t_estados from, t_estados to, int pid){
     t_pcb* pcb = obtener_pcb_y_remover(from, pid);
     if(pcb==NULL){
         return NULL;
+    }
+    if(to==ESTADO_EXIT){
+        pcb->worker = NULL;
     }
     pcb->estado = to;
     cola_add(to, pcb);
@@ -144,6 +160,7 @@ void print_colas(t_pcb* pcb){
 void liberar_worker(t_worker* worker){
     sem_post(&(worker->asignado)); 
     worker->pid_asociado = -1;
+    worker->pcb = NULL;
     sem_post(&planificar); 
 }
 
@@ -170,6 +187,8 @@ t_worker* asignar_worker_fifo(){
             query_pcb->worker_fd = worker->fd;
             // Asocia el worker con el ID de la query
             worker->pid_asociado = query_pcb->query_id;  
+            worker->pcb = query_pcb;
+            query_pcb->worker = worker;
             query_pcb->estado = ESTADO_EXEC;        
             // Añade la query a la cola EXEC (ejecución)
             cola_add(ESTADO_EXEC, query_pcb);

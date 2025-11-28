@@ -31,7 +31,7 @@ void* hilo_cliente(void* arg){
                                 sem_post(&planificar); 
                             }else if(pcb->estado!=ESTADO_EXIT){
                                 // Desalojar de worker y luego pasar a exit
-                                desalojar_proceso(pcb);
+                                desalojar_proceso(pcb, true);
                             }
                         }else{
                             // Aca esta todo bien, por ahora no hay que hacer narnja
@@ -80,15 +80,24 @@ void* hilo_cliente(void* arg){
                                     }else if(opcode==OK){
                                         // Implica que la query termino ya sea por desalojo de query caida o por fin de query.
                                         escucha_cliente = false;
-                                        if(pcb->query_control_desconectada == true){
+                                        if(pcb->query_control_desconectada){
                                             // REPLANIFICAR 
-                                            // Si es desalojo por query control desconectado
+                                            // Desalojo por query control desconectada
                                             t_buffer* buffer = recibir_buffer(fd, logger, true);
                                             buffer_read_int(buffer);
                                             pcb->program_counter = buffer_read_int(buffer);
                                             log_info (logger, "## Se desconecta un Query Control. Se finaliza la Query %d con prioridad %d. Nivel multiprocesamiento %d",pcb->query_id,pcb->prioridad, list_size(workers));           
                                             mover_entre_colas(ESTADO_EXEC, ESTADO_EXIT, pcb->query_id);
                                             buffer_destroy(buffer);
+                                            liberar_worker(worker_struct);
+                                        }else if(pcb->solicitud_desalojo){
+                                            // Desalojo por prioridad
+                                            t_buffer* buffer = recibir_buffer(fd, logger, true);
+                                            buffer_read_int(buffer);
+                                            pcb->program_counter = buffer_read_int(buffer);                                            
+                                            log_info (logger, "## Se desaloja la Query %d (%d) del Worker %s - Motivo: PRIORIDAD",pcb->query_id,pcb->prioridad,worker_struct->id);
+                                            buffer_destroy(buffer);
+                                            pthread_mutex_unlock(&desalojo);
                                         }else{
                                             // REPLANIFICAR                                        
                                             t_buffer* buffer = recibir_buffer(fd, logger, true);
@@ -97,10 +106,8 @@ void* hilo_cliente(void* arg){
                                             int fd_qc=pcb->socket_query_control;
                                             mover_entre_colas(ESTADO_EXEC, ESTADO_EXIT, pcb->query_id);
                                             enviar_opcode(fd_qc, QUERY_FINALIZADA_SUCCESS);
-                                            buffer_destroy(buffer);  
-                                        }
-                                        // Replanifico, worker queda libre   
-                                        liberar_worker(worker_struct);  // Se encarga de replanificar                                                                                          
+                                            buffer_destroy(buffer);
+                                        }                                                                                          
                                     }else if(opcode==LECTURA_BLOQUE){
                                         // Retransmision de lectura a query control
                                         t_read* lectura=get_contexto_read(fd);

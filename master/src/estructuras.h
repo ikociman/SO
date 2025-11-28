@@ -7,32 +7,33 @@ typedef enum {
     ESTADO_EXIT=2
 } t_estados;
 
-typedef struct {
-    int query_id;              // Identificador único autoincremental
-    int prioridad;             // Prioridad de la query (0 es la más alta)
-    int prioridad_original;    // Para tracking de aging
-    int program_counter;       // PC: línea actual de ejecución
-    char* path_query;               // Path del archivo de query
-    t_estados estado;          // Estado actual: READY, EXEC, EXIT    
-    // Para conexión con Query Control
-    int socket_query_control;       // Socket del QC asociado    
-    // Para Worker asignado
-    int worker_fd;                  // FD del worker    
-    // Para aging
-    int tiempo_ingreso_ready;   // Timestamp en ms cuando ingresó a READY
-    int tiempo_ultima_actualizacion_aging; // Última vez que se aplicó aging    
-    // Información adicional útil
-    int tiempo_creacion;        // Para estadísticas
-    bool fue_desalojada;            // Si fue desalojada alguna vez 
-    bool query_control_desconectada;
-} t_pcb;
+typedef struct t_worker t_worker;
 
 typedef struct {
+    int query_id;
+    int prioridad;
+    int prioridad_original;
+    int program_counter;
+    char* path_query;
+    t_estados estado;
+    int socket_query_control;
+    int worker_fd;
+    int tiempo_ingreso_ready;
+    int tiempo_ultima_actualizacion_aging;
+    int tiempo_creacion;
+    bool fue_desalojada;
+    bool query_control_desconectada;
+    bool solicitud_desalojo;
+    t_worker* worker;  // Ahora funciona
+} t_pcb;
+
+struct t_worker {
     char* id;
-    int pid_asociado;  
-    sem_t asignado; 
-    int fd;  
-} t_worker;
+    int pid_asociado;
+    sem_t asignado;
+    int fd;
+    t_pcb* pcb;
+};
 
 typedef struct {
     int pid;
