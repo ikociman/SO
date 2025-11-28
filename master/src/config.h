@@ -19,7 +19,7 @@ extern t_cnf* config;
 extern t_log* logger;
 
 // Funciones públicas
-void inicializar_configs(void);
+void inicializar_configs(char* config_file);
 
 void free_configs();
 

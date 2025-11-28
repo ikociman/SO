@@ -4,7 +4,7 @@
 t_cnf* config;
 t_log* logger;
 
-void inicializar_configs(){
+void inicializar_configs(char* config_file){
     // Variable global del Master
     t_config* cnf = config_create("master.config");    
     if(cnf == NULL){

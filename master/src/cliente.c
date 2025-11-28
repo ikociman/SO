@@ -1,7 +1,5 @@
 #include "cliente.h"
 
-
-
 void* hilo_cliente(void* arg){
     int fd = (int)(intptr_t)arg;
     t_opcode opcode = recibir_opcode(fd);

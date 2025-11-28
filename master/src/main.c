@@ -1,7 +1,12 @@
 #include "includes.h"
 
 int main(int argc, char* argv[]) {
-    inicializar_configs();
+    
+    if (argc != 2) {
+        detener_ejecucion("Debes agregar archivo de configuracion, por defecto : ./bin/master master.config");
+    }
+
+    inicializar_configs(argv[1]);
     inicializaciones();
 
     int fd = iniciar_servidor(config->puerto);

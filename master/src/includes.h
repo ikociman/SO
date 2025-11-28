@@ -4,6 +4,8 @@
 #include <semaphore.h>
 #include <utils/utiles.h>
 #include "config.h"
+#include <stdio.h>
+#include <stdlib.h>
 #include <pthread.h>
 #include <commons/collections/list.h>
 #include <commons/temporal.h>
