@@ -3,6 +3,12 @@
 
 #include "includes.h"
 
+typedef enum {
+    FILE_NO_EXISTE = -2,
+    TAG_NO_EXISTE = -1,
+    FILE_Y_TAG_EXISTEN = 0
+} verificacion_t;
+
 int link_logical_to_physical(const char* physical_path, const char* logical_path);
 int fs_find_first_free(void);
 int fs_alloc_block(void);
@@ -11,7 +17,7 @@ int unlink_logical_to_physical(const char* physical_path, const char* logical_pa
 int relink_logical_atomic(const char* logical_path, const char* new_physical_path);
 
 //VERIFICACION DE EXISTENCIA DE FILE:TAG si existe devuelve 0, sino -1
-int verificar_existencia_file_tag(t_file* file);
+verificacion_t verificar_existencia_file_tag(t_file* file);
 
 int verificar_limite_tamanio_file(t_file* file, int base, int tamanio);
 int verificar_estado_file_tag(t_file* file);
