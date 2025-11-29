@@ -78,6 +78,8 @@ void ejecutar_flush(t_query_context* context, t_instruction* inst);
 void ejecutar_delete(t_query_context* context, t_instruction* inst);
 void ejecutar_end(t_query_context* context, t_instruction* inst);
 void procesar_instruccion(t_query_context* contexto);
+//EXT
+void notificar_error_a_master(int query_id, t_motivo_finalizacion motivo);
 
 // Utilidades del query interpreter
 char* obtener_path_completo(char* nombre_query);
@@ -87,5 +89,5 @@ void parsear_file_tag(char* file_tag, char** file_name, char** tag_name);
 void* ejecutar_query_hilo(void* args);
 void notificar_fin_query(int query_id);
 void enviar_lectura_a_master(int query_id, char* file_name, char* tag_name, char* contenido);
-void notificar_error_a_master(int query_id, t_motivo_finalizacion motivo);
+
 #endif // QUERY_INTERPRETER_H

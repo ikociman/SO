@@ -312,7 +312,8 @@ void ejecutar_tag(t_query_context* contexto, t_instruction* inst) {
     
     // Enviar al Storage
     crear_y_enviar_paquete(fd_storage, TAG_FILE, buffer, logger);
-    
+        log_debug(logger, "Query %d: Esperando respuesta de Storage...", 
+              contexto->query_id);
     // Esperar respuesta
     t_opcode respuesta = recibir_opcode(fd_storage);
     if (respuesta != OK) {
