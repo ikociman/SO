@@ -69,7 +69,7 @@ void* hilo_cliente(void* arg){
                                     if(opcode==QUERY_FINALIZADA_ERROR){
                                         escucha_cliente = false;
                                         t_motivo_finalizacion motivo = get_contexto_error(fd);
-                                        enviar_error(fd, motivo);
+                                        enviar_error(pcb->socket_query_control, motivo);
                                         log_info (logger, "## Se terminó la Query %d en el Worker %s",pcb->query_id,worker_struct->id);
                                         liberar_worker(worker_struct);
                                     }else if(opcode==OK){
