@@ -134,6 +134,8 @@ void inicializar_superblock() {
     superblock = malloc(sizeof(t_superblock));
     superblock->fs_size = config_get_int_value(superblock_config, "FS_SIZE");
     superblock->block_size = config_get_int_value(superblock_config, "BLOCK_SIZE");
+
+    tamanio_bloque = superblock->block_size;
     
     config_destroy(superblock_config);
     free(path);
@@ -374,7 +376,11 @@ void crear_estructura_inicial_raiz() {
             log_warning(logger, "Directorio de punto de montaje ya existía: %s", config->punto_montaje);
         }
     }
-    
+
+    t_config* superblock_config = config_create("./superblock.config");
+    config->fs_size = config_get_int_value(superblock_config, "FS_SIZE");
+    config->block_size = config_get_int_value(superblock_config, "BLOCK_SIZE");
+
     char* superblock_path = path_superblock(config->punto_montaje);
     
     FILE* file = fopen(superblock_path, "w");
@@ -383,8 +389,8 @@ void crear_estructura_inicial_raiz() {
         detener_ejecucion("No se pudo crear el archivo superblock.config.");
     }
     
-    fprintf(file, "FS_SIZE=65536\n");
-    fprintf(file, "BLOCK_SIZE=128\n");
+    fprintf(file, "FS_SIZE=%d\n", config->fs_size);
+    fprintf(file, "BLOCK_SIZE=%d\n", config->block_size);
     fclose(file);
     free(superblock_path);
     
@@ -393,6 +399,23 @@ void crear_estructura_inicial_raiz() {
 
 void eliminar_estructuras_menos_superblock() {
     char* comando = NULL;
+
+    t_config* superblock_config = config_create("./superblock.config");
+    config->fs_size = config_get_int_value(superblock_config, "FS_SIZE");
+    config->block_size = config_get_int_value(superblock_config, "BLOCK_SIZE");
+
+    char* superblock_path = path_superblock(config->punto_montaje);
+    
+    FILE* file = fopen(superblock_path, "w");
+    if (file == NULL) {
+        free(superblock_path);
+        detener_ejecucion("No se pudo crear el archivo superblock.config.");
+    }
+    
+    fprintf(file, "FS_SIZE=%d\n", config->fs_size);
+    fprintf(file, "BLOCK_SIZE=%d\n", config->block_size);
+    fclose(file);
+    free(superblock_path);
     
     asprintf(&comando, 
              "find '%s' -mindepth 1 -maxdepth 1 ! -name 'superblock.config' -exec rm -rf {} +", 
