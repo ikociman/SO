@@ -158,14 +158,17 @@ int verificar_estado_file_tag(t_file* file){
     t_config* metadata_config = obtener_metadata_congfig(path);
 
     char* estado = config_get_string_value(metadata_config, "ESTADO");
-    config_destroy(metadata_config);
-    free(path);
+
+    log_debug(logger, "Estado del file:tag %s:%s es %s", file->nombre_file, file->tag, estado);
 
     if(strcmp(estado, "COMMITED") == 0){
         log_error(logger, "Estado COMMITED");
         return -1;
     }
 
+    config_destroy(metadata_config);
+    free(path);
+    
     return 0;
 }
 
