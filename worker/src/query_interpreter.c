@@ -390,6 +390,7 @@ void ejecutar_delete(t_query_context* contexto, t_instruction* inst) {
     
     // Esperar respuesta
     t_opcode respuesta = recibir_opcode(fd_storage);
+    printf("Respuesta DELETE: %d\n", respuesta);
     if (respuesta != OK) {
         log_error(logger, "Query %d: Error al eliminar %s:%s", 
                  contexto->query_id, inst->file_name, inst->tag_name);
