@@ -2,4 +2,4 @@
 
 int procesadores = 0;
 //MOCKEO VALOR HASTA QUE SE PUEDAN LEER SUPERBLOCKS
-int tamanio_bloque = 128;
+int tamanio_bloque = 0;

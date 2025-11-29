@@ -10,6 +10,8 @@ typedef struct {
     int retardo_operacion;
     int retardo_acceso_bloque;
     t_log_level log_level;
+    int fs_size;
+    int block_size;
 } t_cnf;
 
 typedef struct {
