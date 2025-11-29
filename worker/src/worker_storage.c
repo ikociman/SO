@@ -43,7 +43,6 @@ bool conectar_a_storage(void) {
         return false;
     }
     
-    // ⬅️ CORRECCIÓN: Recibir el buffer completo
     t_buffer* buffer_tam = recibir_buffer(fd_storage, logger, true);
     tam_bloque = buffer_read_int(buffer_tam);
     buffer_destroy(buffer_tam);

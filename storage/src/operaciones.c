@@ -615,8 +615,7 @@ void crear_copia(t_worker_handshake* id_worker, int fd, t_tag_file* tag_file){
              tag_file->file_nuevo->query_id, 
              tag_file->file_nuevo->nombre_file, 
              tag_file->file_nuevo->tag);
-
-    responder_ok(fd);
+   responder_ok(fd);
 }
 
 void commit_file_tag(t_worker_handshake* id_worker, int fd, t_file* file){
@@ -899,13 +898,13 @@ void leer_bloque(t_worker_handshake* id_worker, int fd, t_read_bloque* read_bloq
         return;
     }
 
-    if(verificar_estado_file_tag(read_bloque->file)!=0){
-        log_error(logger, "Query %d: Error de lectura - Estado no COMMITED %s:%s", read_bloque->file->query_id, read_bloque->file->nombre_file, read_bloque->file->tag);
-        // Enviar respuesta de error al worker
-    t_opcode respuesta = ERROR;
-    enviar_opcode(fd, respuesta);
-        return;
-    }
+    // if(verificar_estado_file_tag(read_bloque->file)!=0){
+    //     log_error(logger, "Query %d: Error de lectura - Estado no COMMITED %s:%s", read_bloque->file->query_id, read_bloque->file->nombre_file, read_bloque->file->tag);
+    //     // Enviar respuesta de error al worker
+    // t_opcode respuesta = ERROR;
+    // enviar_opcode(fd, respuesta);
+    //     return;
+    // }
 
     // lectura en varios bloques si es necesario
     int bs = superblock->block_size;

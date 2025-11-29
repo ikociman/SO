@@ -240,12 +240,24 @@ void* leer_bloque_de_storage(int query_id, char* file_name, char* tag_name, int 
     
     // Esperar respuesta
     t_opcode respuesta = recibir_opcode(fd_storage);
-    if (respuesta != LECTURA_BLOQUE) { 
-        log_error(logger, "Error al leer bloque de storage. Esperado: %d, Recibido: %d", 
-                  LECTURA_BLOQUE, respuesta);
+    if(respuesta==QUERY_FINALIZADA_ERROR){
+        t_buffer* buffer = recibir_buffer(fd_storage, logger, true);
+        t_motivo_finalizacion motivo =buffer_read_motivo(buffer);
+        // enviar_error(fd_storage, motivo);
+        log_error(logger, "Query %d: Error al leer bloque %d de %s:%s - Motivo: %s", 
+                 query_id, numero_bloque, file_name, tag_name, motivo_to_string(motivo));
+        buffer_destroy(buffer);
+
         return NULL;
     }
+    else if (respuesta != LECTURA_BLOQUE) { 
+            log_error(logger, "Error al leer bloque de storage. Esperado: %d, Recibido: %d", 
+                    LECTURA_BLOQUE, respuesta);
+            
+            return NULL;
+        }
     
+
     // Recibir el contenido del bloque
     t_buffer* buffer_respuesta = recibir_buffer(fd_storage, logger, true);
     
@@ -339,6 +351,7 @@ int cargar_pagina(int query_id, char* file_name, char* tag_name, int numero_pagi
             query_id, file_name, tag_name, numero_pagina);
     
     void* contenido = leer_bloque_de_storage(query_id, file_name, tag_name, numero_pagina);
+    printf("Contenido leído de storage para %s:%s/%d\n", file_name, tag_name, numero_pagina);
     
     if (!contenido) {
         pthread_mutex_unlock(&mutex_memoria);

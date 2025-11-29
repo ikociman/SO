@@ -13,7 +13,7 @@ void ejecutar_query(int query_id, char* path_query, int pc_inicial) {
     contexto->path_query = string_duplicate(path_query);
     contexto->program_counter = pc_inicial;
     contexto->query_terminada = false;
-    
+
     
     char* path_completo = obtener_path_completo(path_query);
     
@@ -334,6 +334,7 @@ void ejecutar_tag(t_query_context* contexto, t_instruction* inst) {
               contexto->query_id);
     // Esperar respuesta
     t_opcode respuesta = recibir_opcode(fd_storage);
+    printf("Respuesta TAG: %d\n", respuesta);
     if (respuesta != OK) {
         log_error(logger, "Query %d: Error al crear TAG %s:%s desde %s:%s", 
                  contexto->query_id, inst->file_destino, inst->tag_destino,
