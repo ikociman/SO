@@ -149,7 +149,7 @@ void print_colas(t_pcb* pcb){
     if(pcb==NULL){
         printf("\n====================================\n-> COLA READY : %d\n-  COLA EXEC : %d\n-  COLA EXIT : %d \n====================================\n", list_size(cola[ESTADO_READY]), list_size(cola[ESTADO_EXEC]), list_size(cola[ESTADO_EXIT]));
     }else{
-        if(config->log_console){
+        if(config->show_errors){
             switch (pcb->estado) {
             case ESTADO_READY:
                 printf("\n============= QID : %d ==============\n-> COLA READY : %d\n-  COLA EXEC : %d\n-  COLA EXIT : %d \n====================================\n",pcb->query_id, list_size(cola[ESTADO_READY]), list_size(cola[ESTADO_EXEC]), list_size(cola[ESTADO_EXIT]));

@@ -62,6 +62,7 @@ void* hilo_cliente(void* arg){
                             }else{
                                 t_buffer* buffer = contexto_dispatch(pcb->query_id, pcb->path_query, pcb->program_counter);
                                 crear_y_enviar_paquete(fd, DISPATCH, buffer, logger);
+                                log_info (logger, "## Se envía la Query %d (%d) al Worker %d",pcb->query_id,pcb->prioridad, list_size(workers));
                                 bool escucha_cliente=true;
                                 while(escucha_cliente){
                                     t_opcode opcode = recibir_opcode(fd);
@@ -84,7 +85,8 @@ void* hilo_cliente(void* arg){
                                             t_buffer* buffer = recibir_buffer(fd, logger, true);
                                             buffer_read_int(buffer);
                                             pcb->program_counter = buffer_read_int(buffer);
-                                            log_info (logger, "## Se desconecta un Query Control. Se finaliza la Query %d con prioridad %d. Nivel multiprocesamiento %d",pcb->query_id,pcb->prioridad, list_size(workers));           
+                                            //log_info (logger, "## Se desconecta un Query Control. Se finaliza la Query %d con prioridad %d. Nivel multiprocesamiento %d",pcb->query_id,pcb->prioridad, list_size(workers));           
+                                            log_info (logger, "## Se desaloja la Query %d (%d) del Worker %s - Motivo: DESCONEXION",pcb->query_id,pcb->prioridad,worker_struct->id);
                                             mover_entre_colas(ESTADO_EXEC, ESTADO_EXIT, pcb->query_id);
                                             buffer_destroy(buffer);
                                             liberar_worker(worker_struct);
@@ -113,6 +115,7 @@ void* hilo_cliente(void* arg){
                                         t_buffer* buffer = crear_contexto_read(lectura);
                                         crear_y_enviar_paquete(pcb->socket_query_control, LECTURA, buffer, logger);
                                         liberar_lectura(lectura);
+                                        log_info (logger, "## Se envía un mensaje de lectura de la Query %d en el Worker %s al Query Control",pcb->query_id,worker_struct->id);   
                                     }else{
                                         // Se desconecta el worker
                                         escucha_cliente=false;
