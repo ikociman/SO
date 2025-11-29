@@ -755,6 +755,8 @@ void commit_file_tag(t_worker_handshake* id_worker, int fd, t_file* file){
         free(hash);
         free(path_logico);
     }
+
+    log_info(logger, "##<Query %d> - Commit de %s:%s", file->query_id, file->nombre_file, file->tag);
     
     metadata_free(meta);
     free(dir_path);
