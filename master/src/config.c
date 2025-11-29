@@ -6,7 +6,7 @@ t_log* logger;
 
 void inicializar_configs(char* config_file){
     // Variable global del Master
-    t_config* cnf = config_create("master.config");    
+    t_config* cnf = config_create(config_file);    
     if(cnf == NULL){
         detener_ejecucion("No se pudo cargar el archivo de configuración master.config. Asegurate estar ejecutando dentro de la carpeta master con ./bin/master ...");        
     }
