@@ -56,3 +56,9 @@ t_read* get_contexto_read(int fd){
     buffer_destroy(buffer);
     return lectura;
 }
+
+t_motivo_finalizacion get_contexto_error(int fd){
+    t_buffer* buffer = recibir_buffer(fd, logger, false);
+    t_motivo_finalizacion motivo =buffer_read_motivo(buffer);
+    return motivo;
+}

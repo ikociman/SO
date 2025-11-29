@@ -68,13 +68,9 @@ void* hilo_cliente(void* arg){
                                     t_opcode opcode = recibir_opcode(fd);
                                     if(opcode==QUERY_FINALIZADA_ERROR){
                                         escucha_cliente = false;
-
-                                        // No se si el opcode es ERROR!
-                                        // Depende de que datos me pase worker
-                                        // Tengo que reenviar el dato a query control
-                                        // Tengo que replanificar    
-                                        
-                                        // === Va al Final de este scope, se encarga de reasignar worker
+                                        t_motivo_finalizacion motivo = get_contexto_error(fd);
+                                        enviar_error(fd, motivo);
+                                        log_info (logger, "## Se terminó la Query %d en el Worker %s",pcb->query_id,worker_struct->id);
                                         liberar_worker(worker_struct);
                                     }else if(opcode==OK){
                                         // Implica que la query termino ya sea por desalojo de query caida o por fin de query.
