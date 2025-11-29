@@ -246,7 +246,7 @@ void ejecutar_truncate(t_query_context* contexto, t_instruction* inst) {
     t_opcode respuesta = recibir_opcode(fd_storage);
      printf("Antes de recibir despues\n");
     if (respuesta != OK) {
-        notificar_error_a_master(ctx->query_id, ERROR_TAG_INEXISTENTE);
+        notificar_error_a_master(contexto->query_id, ERROR_TAG_INEXISTENTE);
         log_error(logger, "Query %d: Error al truncar File %s:%s a tamaño %d", contexto->query_id, inst->file_name, inst->tag_name, inst->tamanio);
         contexto->query_terminada = true;
         return;
@@ -265,7 +265,7 @@ void ejecutar_write(t_query_context* contexto, t_instruction* inst) {
                                      inst->direccion_base, inst->contenido, tamanio_contenido);
     
     if (!resultado) {
-        notificar_error_a_master(ctx->query_id, ERROR_FUERA_DE_LIMITE);
+        notificar_error_a_master(contexto->query_id, ERROR_FUERA_DE_LIMITE);
         log_error(logger, "Query %d: Error al escribir en memoria para %s:%s", contexto->query_id, inst->file_name, inst->tag_name);
         contexto->query_terminada = true;
         return;
@@ -504,10 +504,28 @@ void enviar_lectura_a_master(int query_id, char* file_name, char* tag_name, char
     
     eliminar_paquete(paquete);
 }
+
+t_buffer* crear_contexto_error(t_motivo_finalizacion motivo){
+    // Calcular tamaño del buffer: 4 bytes (longitud del string) + path + 4 bytes (pc) + 4 bytes (pid)
+    uint32_t buffer_size = sizeof(t_motivo_finalizacion);    
+    // Crear buffer
+    t_buffer* buffer = buffer_create(buffer_size); 
+    buffer_add_motivo(buffer, motivo);
+    return buffer;
+}
+
+void enviar_error(int fd, t_motivo_finalizacion motivo){
+    t_buffer* buffer = crear_contexto_error(motivo);
+    crear_y_enviar_paquete(fd, QUERY_FINALIZADA_ERROR, buffer, logger);
+}
+
 void notificar_error_a_master(int query_id, t_motivo_finalizacion motivo) {
     log_info(logger, "Query %d: Enviando error al Master - Motivo: %s", 
              query_id, motivo_to_string(motivo));
+
+    enviar_error(fd_master, motivo);
     
+    /*
     uint32_t buffer_size = sizeof(int) + sizeof(t_motivo_finalizacion);
     t_buffer* buffer = buffer_create(buffer_size);
     
@@ -515,4 +533,5 @@ void notificar_error_a_master(int query_id, t_motivo_finalizacion motivo) {
     buffer_add_motivo(buffer, motivo);
     
     crear_y_enviar_paquete(fd_master, QUERY_FINALIZADA_ERROR, buffer, logger);
+    */
 }
