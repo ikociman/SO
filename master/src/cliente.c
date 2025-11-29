@@ -105,6 +105,7 @@ void* hilo_cliente(void* arg){
                                             mover_entre_colas(ESTADO_EXEC, ESTADO_EXIT, pcb->query_id);
                                             enviar_opcode(fd_qc, QUERY_FINALIZADA_SUCCESS);
                                             buffer_destroy(buffer);
+                                            liberar_worker(worker_struct);
                                         }                                                                                          
                                     }else if(opcode==LECTURA_BLOQUE){
                                         // Retransmision de lectura a query control
