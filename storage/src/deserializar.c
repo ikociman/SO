@@ -10,6 +10,29 @@ t_worker_handshake* deserializar_worker_handshake(t_buffer* buffer){ //Partiendo
     return worker;
 }
 
+t_file* deserializar_file_v2(t_buffer* buffer, int qui){
+    t_file* file = malloc(sizeof(t_file));
+
+    if(qui==-1){
+        file->query_id = buffer_read_int(buffer);
+    }else{
+        file->query_id = qui;
+    }
+
+    uint32_t length1;
+    file->nombre_file = strdup(buffer_read_string(buffer, &length1));
+
+    uint32_t length2;
+    // El segundo string enviado corresponde al tag del file
+    file->tag = strdup(buffer_read_string(buffer, &length2));
+
+    // Asegurar valores no nulos por si acaso
+    if (!file->nombre_file) file->nombre_file = strdup("");
+    if (!file->tag) file->tag = strdup("");
+
+    return file;
+}
+
 t_file* deserializar_file(t_buffer* buffer){
     t_file* file = malloc(sizeof(t_file));
 
@@ -42,9 +65,9 @@ t_truncar_file* deserializar_truncar_file(t_buffer* buffer){
 t_tag_file* deserializar_tag_file(t_buffer* buffer){
     t_tag_file* tag = malloc(sizeof(t_tag_file));
 
-    tag->file_origen = deserializar_file(buffer);
+    tag->file_origen = deserializar_file_v2(buffer, -1);
 
-    tag->file_nuevo = deserializar_file(buffer);
+    tag->file_nuevo = deserializar_file_v2(buffer, tag->file_origen->query_id);
 
     return tag;
 }
