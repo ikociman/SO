@@ -37,6 +37,8 @@ typedef struct {
     FILE* query_file;
     int program_counter;
     bool query_terminada;
+    t_opcode opcode;
+    t_motivo_finalizacion motivo;
 } t_query_context;
 
 

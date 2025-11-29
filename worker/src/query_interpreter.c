@@ -36,6 +36,23 @@ void ejecutar_query(int query_id, char* path_query, int pc_inicial) {
         }
     }
     
+    
+    log_info(logger, "Query %d: Enviando notificación de finalización al Master", query_id);
+    
+    if(contexto->opcode==QUERY_FINALIZADA_ERROR){
+        enviar_error(fd_master, contexto->motivo);
+    }else{
+        t_buffer* buffer = buffer_create(sizeof(int));
+        buffer_add_int(buffer, query_id);    
+        t_paquete* paquete = crear_paquete(OK, buffer);
+        if (enviar_paquete(fd_master, paquete) <= 0) {
+            log_error(logger, "Error enviando notificación de fin de Query %d", query_id);
+        } else {
+            log_info(logger, "Query %d: Notificación de finalización enviada exitosamente", query_id);
+        }
+        eliminar_paquete(paquete);
+    }
+
     if (contexto->query_file) {
         fclose(contexto->query_file);
     }
@@ -353,7 +370,18 @@ void ejecutar_commit(t_query_context* contexto, t_instruction* inst) {
     // Esperar respuesta
     t_opcode respuesta = recibir_opcode(fd_storage);
     printf("Respuesta COMMIT: %d\n", respuesta);
-    if (respuesta != OK) {
+
+    if(respuesta==QUERY_FINALIZADA_ERROR){
+        log_error(logger, "Query %d: Error al hacer COMMIT de %s:%s", 
+                 contexto->query_id, inst->file_name, inst->tag_name);        
+        contexto->opcode = respuesta;
+        t_buffer* buffer = recibir_buffer(fd_storage, logger, true);
+        t_motivo_finalizacion motivo =buffer_read_motivo(buffer);        
+        contexto->motivo=motivo;
+        contexto->query_terminada = true;
+        buffer_destroy(buffer);
+        return;
+    }else if (respuesta != OK) {
         log_error(logger, "Query %d: Error al hacer COMMIT de %s:%s", 
                  contexto->query_id, inst->file_name, inst->tag_name);
         contexto->query_terminada = true;
@@ -458,7 +486,7 @@ void* ejecutar_query_hilo(void* args) {
     
     ejecutar_query(params->query_id, params->path_query, params->program_counter);
     
-    notificar_fin_query(params->query_id);
+    //notificar_fin_query(params->query_id);
     
     free(params->path_query);
     free(params);
