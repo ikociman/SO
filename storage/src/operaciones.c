@@ -984,7 +984,7 @@ void eliminar_tag_file(t_worker_handshake* id_worker, int fd, t_file* file){
         return;
     }
 
-    if(verificar_estado_file_tag(file)!=0){
+    if(verificar_estado_file_tag(file)==0){
         log_error(logger, "Query %d: Error al eliminar tag - Estado no COMMITED %s:%s", file->query_id, file->nombre_file, file->tag);
         // Enviar respuesta de error al worker
         t_opcode respuesta = ERROR;

@@ -162,7 +162,7 @@ int verificar_estado_file_tag(t_file* file){
     log_debug(logger, "Estado del file:tag %s:%s es %s", file->nombre_file, file->tag, estado);
 
     if(strcmp(estado, "COMMITED") == 0){
-        log_error(logger, "Estado COMMITED");
+        // log_error(logger, "Estado COMMITED");
         return -1;
     }
 
