@@ -46,20 +46,7 @@ typedef struct {
     int program_counter;
 } t_query_params;
 
-typedef enum {
-    FINALIZACION_SUCCESS = 0,
-    ERROR_FILE_INEXISTENTE = 1,
-    ERROR_TAG_INEXISTENTE = 2,
-    ERROR_FILE_PREEXISTENTE = 3,
-    ERROR_TAG_PREEXISTENTE = 4,
-    ERROR_ESPACIO_INSUFICIENTE = 5,
-    ERROR_ESCRITURA_NO_PERMITIDA = 6,
-    ERROR_FUERA_DE_LIMITE = 7,
-    ERROR_DESCONEXION_WORKER = 8,
-    ERROR_ARCHIVO_QUERY = 9,
-    ERROR_PARSE_QUERY = 10,
-    ERROR_DESCONOCIDO = 11
-} t_motivo_finalizacion;
+
 
 void ejecutar_query(int query_id, char* path_query,int pc_inicial);
 void procesar_instruccion(t_query_context* context);
