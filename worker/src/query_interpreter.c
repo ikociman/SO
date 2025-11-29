@@ -217,12 +217,16 @@ void ejecutar_create(t_query_context* contexto, t_instruction* inst) {
     t_opcode respuesta = recibir_opcode(fd_storage);
     printf("Respuesta CREATE: %d\n", respuesta);
     if (respuesta != OK) {
+        
         log_error(logger, "Query %d: Error al crear File %s:%s", 
                  contexto->query_id, inst->file_name, inst->tag_name);
+        
+
+        notificar_error_a_master(contexto->query_id, ERROR_FILE_PREEXISTENTE); // o el que sea
+        
         contexto->query_terminada = true;
         return;
     }
-    
     log_info(logger, "Query %d: CREATE %s:%s ejecutado correctamente", 
              contexto->query_id, inst->file_name, inst->tag_name);
 }
@@ -242,8 +246,8 @@ void ejecutar_truncate(t_query_context* contexto, t_instruction* inst) {
     t_opcode respuesta = recibir_opcode(fd_storage);
      printf("Antes de recibir despues\n");
     if (respuesta != OK) {
-        log_error(logger, "Query %d: Error al truncar File %s:%s a tamaño %d", 
-                 contexto->query_id, inst->file_name, inst->tag_name, inst->tamanio);
+        notificar_error_a_master(ctx->query_id, ERROR_TAG_INEXISTENTE);
+        log_error(logger, "Query %d: Error al truncar File %s:%s a tamaño %d", contexto->query_id, inst->file_name, inst->tag_name, inst->tamanio);
         contexto->query_terminada = true;
         return;
     }
@@ -261,8 +265,8 @@ void ejecutar_write(t_query_context* contexto, t_instruction* inst) {
                                      inst->direccion_base, inst->contenido, tamanio_contenido);
     
     if (!resultado) {
-        log_error(logger, "Query %d: Error al escribir en memoria para %s:%s", 
-                 contexto->query_id, inst->file_name, inst->tag_name);
+        notificar_error_a_master(ctx->query_id, ERROR_FUERA_DE_LIMITE);
+        log_error(logger, "Query %d: Error al escribir en memoria para %s:%s", contexto->query_id, inst->file_name, inst->tag_name);
         contexto->query_terminada = true;
         return;
     }
@@ -498,4 +502,16 @@ void enviar_lectura_a_master(int query_id, char* file_name, char* tag_name, char
     }
     
     eliminar_paquete(paquete);
+}
+void notificar_error_a_master(int query_id, t_motivo_finalizacion motivo) {
+    log_info(logger, "Query %d: Enviando error al Master - Motivo: %s", 
+             query_id, motivo_to_string(motivo));
+    
+    uint32_t buffer_size = sizeof(int) + sizeof(t_motivo_finalizacion);
+    t_buffer* buffer = buffer_create(buffer_size);
+    
+    buffer_add_int(buffer, query_id);
+    buffer_add_motivo(buffer, motivo);
+    
+    crear_y_enviar_paquete(fd_master, QUERY_FINALIZADA_ERROR, buffer, logger);
 }

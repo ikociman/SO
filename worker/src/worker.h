@@ -25,6 +25,7 @@ extern int fd_storage;
 extern int tam_bloque;
 extern bool worker_activo;
 
+
 // configs.c
 t_worker_config* cargar_configuracion(char* path_config);
 void destruir_configuracion(t_worker_config* config);
