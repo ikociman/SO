@@ -383,7 +383,7 @@ void crear_estructura_inicial_raiz() {
         detener_ejecucion("No se pudo crear el archivo superblock.config.");
     }
     
-    fprintf(file, "FS_SIZE=4096\n");
+    fprintf(file, "FS_SIZE=65536\n");
     fprintf(file, "BLOCK_SIZE=128\n");
     fclose(file);
     free(superblock_path);

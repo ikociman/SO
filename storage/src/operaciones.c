@@ -812,7 +812,8 @@ void escribir_bloque(t_worker_handshake* id_worker, int fd, t_write_bloque* writ
 
         log_debug(logger, "escribir_bloque: procesando bloque lógico %d (offset=%d), numero hardlink=%d", first_block + i, base_block_offset, calcular_numero_hardlink(path_logico));
 
-        if(calcular_numero_hardlink(path_logico) > 1){
+        // Si el bloque logico tiene mas de 2 hardlinks o es el unico bloque que apunta al bloque fisico 0 (el nuemro de hardlinks del bloque fisico 0 es)
+        if(calcular_numero_hardlink(path_logico) > 2 || obtener_bloque_fisico(write_bloque->file, write_bloque->base + i * superblock->block_size) == 0){
             int nuevo_bloque_fisico = fs_alloc_block();
             log_info(logger, "## Query %d - Bloque Físico Reservado - Número de Bloque: %d", write_bloque->file->query_id, nuevo_bloque_fisico);
             
