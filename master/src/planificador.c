@@ -71,7 +71,8 @@ void* aplicar_aging(void* arg){
         pthread_mutex_lock(&mutex_cola[ESTADO_READY]);
         if(list_size(cola[ESTADO_READY])>0){
             t_temporal* temp = temporal_create();
-            int64_t ahora = temporal_gettime(temp);        
+            int64_t ahora = temporal_gettime(temp);  
+            //printf("TIEMPO: %ld\n",ahora);      
             for(int i = 0; i < list_size(cola[ESTADO_READY]); i++) {
                 t_pcb* proc = list_get(cola[ESTADO_READY], i);
                 int64_t tiempo_en_ready = ahora - proc->timestamp_ingreso_ready;                
