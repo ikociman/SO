@@ -153,10 +153,6 @@ void atender_master(void) {
                 
                 break;
             }
-            if(contexto->opcode == QUERY_FINALIZADA_ERROR){
-                enviar_error(fd_master, contexto->motivo);  
-            }
-
             default:
                 log_warning(logger, "Opcode desconocido recibido del Master: %d", opcode);
                 break;
