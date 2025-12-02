@@ -153,13 +153,8 @@ void atender_master(void) {
                 
                 break;
             }
-            
-            case QUERY_FINALIZADA_ERROR: {
-                t_buffer* buffer = recibir_buffer(fd_master, logger, true);
-                t_motivo_finalizacion motivo =buffer_read_motivo(buffer);
-                enviar_error(fd_master, motivo);
-                buffer_destroy(buffer);
-                break;
+            if(contexto->opcode == QUERY_FINALIZADA_ERROR){
+                enviar_error(fd_master, contexto->motivo);  
             }
 
             default:
