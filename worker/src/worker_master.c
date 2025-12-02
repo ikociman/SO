@@ -12,13 +12,6 @@ typedef struct {
     pthread_mutex_t mutex;
 } t_query_activa;
 
-t_query_activa query_actual = {
-    .en_ejecucion = false,
-    .query_id = -1,
-    .pc_actual = 0,
-    .mutex = PTHREAD_MUTEX_INITIALIZER
-};
-extern t_query_activa query_actual;
 
 bool conectar_a_master(void) {
     log_info(logger, "Conectando a Master...");
