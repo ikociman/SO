@@ -40,12 +40,14 @@ t_pcb* nuevo_pcb(t_query_handshake* query_control, int QID, int socket_query){
     pcb->estado = ESTADO_READY;
     pcb->socket_query_control = socket_query;
     pcb->worker_fd = -1;
-    pcb->tiempo_ingreso_ready = 0;
-    pcb->tiempo_ultima_actualizacion_aging = 0;
-    pcb->fue_desalojada = false;
     pcb->query_control_desconectada = false;
     pcb->solicitud_desalojo = false;
     pcb->worker = NULL;
+    if(strcmp(config->planificador, "PRIORIDADES") == 0 && config->tiempo_aging!=0 && pcb->prioridad>0){
+        pthread_t hilo_aging;
+        pthread_create(&hilo_aging, NULL, hilo_aging_query, pcb);
+        pthread_detach(hilo_aging);
+    }
     return pcb;
 }
 
@@ -133,6 +135,7 @@ t_pcb* mover_entre_colas(t_estados from, t_estados to, int pid){
     }
     if(to==ESTADO_EXIT){
         pcb->worker = NULL;
+        
     }
     if(to==ESTADO_READY && from==ESTADO_EXEC){
         t_temporal* temp = temporal_create();
@@ -142,6 +145,13 @@ t_pcb* mover_entre_colas(t_estados from, t_estados to, int pid){
     pcb->estado = to;
     cola_add(to, pcb);
     print_colas(pcb);
+    if(to==ESTADO_READY){
+        if(strcmp(config->planificador, "PRIORIDADES") == 0 && config->tiempo_aging!=0 && pcb->prioridad>0){
+            pthread_t hilo_aging;
+            pthread_create(&hilo_aging, NULL, hilo_aging_query, pcb);
+            pthread_detach(hilo_aging);
+        }
+    }
     return pcb;
 }
 

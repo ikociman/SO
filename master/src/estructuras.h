@@ -18,10 +18,7 @@ typedef struct {
     t_estados estado;
     int socket_query_control;
     int worker_fd;
-    int tiempo_ingreso_ready;
-    int tiempo_ultima_actualizacion_aging;
     int64_t timestamp_ingreso_ready;
-    bool fue_desalojada;
     bool query_control_desconectada;
     bool solicitud_desalojo;
     t_worker* worker;  // Ahora funciona

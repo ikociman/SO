@@ -12,3 +12,18 @@ void* hilo_escucha(void* arg){
     }
     return NULL;
 }
+
+/*
+TEST
+ int fd_cliente = obtener_fd_cliente(fd);
+        //pthread_t cliente;
+        t_opcode opcode = recibir_opcode(fd_cliente);
+        t_buffer* buffer = recibir_buffer(fd_cliente, logger, config->show_errors);
+        deserializar_worker_handshake(buffer);
+        responder_ok(fd_cliente);
+        t_buffer* buffer2 = contexto_dispatch(0, "AGING_1", 0);
+        crear_y_enviar_paquete(fd_cliente, DISPATCH, buffer2, logger);
+        usleep(3000 * 1000);
+        printf("ENVIANDO DESALOJO : %d\n",opcode);
+        enviar_opcode(fd_cliente,DESALOJO);
+*/

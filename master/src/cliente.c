@@ -62,7 +62,7 @@ void* hilo_cliente(void* arg){
                             }else{
                                 t_buffer* buffer = contexto_dispatch(pcb->query_id, pcb->path_query, pcb->program_counter);
                                 crear_y_enviar_paquete(fd, DISPATCH, buffer, logger);
-                                log_info (logger, "## Se envía la Query %d (%d) al Worker %d",pcb->query_id,pcb->prioridad, list_size(workers));
+                                log_info (logger, "## Se envía la Query %d (%d) al Worker %s",pcb->query_id,pcb->prioridad, worker_struct->id);
                                 bool escucha_cliente=true;
                                 while(escucha_cliente){
                                     t_opcode opcode = recibir_opcode(fd);

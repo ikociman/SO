@@ -63,7 +63,27 @@ void* planificame_esta(void* arg){
     return NULL;
 }
 
+void* hilo_aging_query(void* arg) {
+    t_pcb* pcb = (t_pcb*) arg;    
+    while (pcb->estado == ESTADO_READY && pcb->prioridad > 0) {
+        bool prioridad_aging=false;
+        usleep(config->tiempo_aging * 1000);        
+        pthread_mutex_lock(&mutex_cola[ESTADO_READY]);        
+        if (pcb->estado == ESTADO_READY && pcb->prioridad > 0) {
+            int prioridad_anterior = pcb->prioridad;
+            pcb->prioridad--;
+            log_info(logger, "## %d Cambio de prioridad: %d - %d", pcb->query_id, prioridad_anterior, pcb->prioridad);
+            prioridad_aging = true;
+        }        
+        pthread_mutex_unlock(&mutex_cola[ESTADO_READY]);
+        if(prioridad_aging){
+            sem_post(&planificar);
+        }
+    }    
+    return NULL;
+}
 
+/*
 void* aplicar_aging(void* arg){
     while(true) {
         bool prioridad_aging=false;
@@ -72,7 +92,7 @@ void* aplicar_aging(void* arg){
         if(list_size(cola[ESTADO_READY])>0){
             t_temporal* temp = temporal_create();
             int64_t ahora = temporal_gettime(temp);  
-            //printf("TIEMPO: %ld\n",ahora);      
+            printf("TIEMPO: %ld\n",ahora);      
             for(int i = 0; i < list_size(cola[ESTADO_READY]); i++) {
                 t_pcb* proc = list_get(cola[ESTADO_READY], i);
                 int64_t tiempo_en_ready = ahora - proc->timestamp_ingreso_ready;                
@@ -94,6 +114,7 @@ void* aplicar_aging(void* arg){
         }
     }
 }
+*/
 
 void* comparar_prioridad(void* pcb1, void* pcb2) {
     t_pcb* p1 = (t_pcb*)pcb1;
