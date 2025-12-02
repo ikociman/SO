@@ -18,6 +18,7 @@ t_query_activa query_actual = {
     .pc_actual = 0,
     .mutex = PTHREAD_MUTEX_INITIALIZER
 };
+extern t_query_activa query_actual;
 
 bool conectar_a_master(void) {
     log_info(logger, "Conectando a Master...");
@@ -117,7 +118,7 @@ void atender_master(void) {
                 
                 break;
             }
-            
+            //LUCAS ESTO CAMBIE CASI ENTERO
             case DESALOJO: {
                 // Solicitud de desalojo del Master
                 pthread_mutex_lock(&query_actual.mutex);
@@ -127,7 +128,6 @@ void atender_master(void) {
                     pthread_mutex_unlock(&query_actual.mutex);
                     break;
                 }
-                
                 int query_id_desalojar = query_actual.query_id;
                 int pc_actual = query_actual.pc_actual;
                 
@@ -138,10 +138,16 @@ void atender_master(void) {
                 
                 // Marcar query como no en ejecución
                 query_actual.en_ejecucion = false;
-                
+
                 pthread_mutex_unlock(&query_actual.mutex);
-                
-                // Enviar contexto de vuelta al Master (query_id + PC)
+                usleep(10000); // 10ms, le tiene que dar tiempo al hilo para detectar el desalojo
+
+                // releer el Progam counter por si el hilo lo actualizó antes de detenerse
+                pthread_mutex_lock(&query_actual.mutex);
+                pc_actual = query_actual.pc_actual;
+                pthread_mutex_unlock(&query_actual.mutex);   
+
+                // Enviar contexto al Master
                 t_buffer* resp_buffer = buffer_create(sizeof(int) * 2);
                 buffer_add_int(resp_buffer, query_id_desalojar);
                 buffer_add_int(resp_buffer, pc_actual); 
@@ -150,7 +156,6 @@ void atender_master(void) {
                 
                 log_info(logger, "Query %d: Contexto de desalojo enviado al Master (PC: %d)", 
                          query_id_desalojar, pc_actual);
-                
                 break;
             }
             default:

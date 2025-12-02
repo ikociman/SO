@@ -4,6 +4,7 @@
 #include "worker_memoria.h"
 
 extern int tam_bloque; // Tamanioo de bloque recibido de Storage
+extern t_query_activa query_actual;
 
 void ejecutar_query(int query_id, char* path_query, int pc_inicial) {
     log_info(logger, "## Query %d: Se recibe la Query. El path de operaciones es: %s", query_id, path_query);
@@ -29,11 +30,20 @@ void ejecutar_query(int query_id, char* path_query, int pc_inicial) {
     log_info(logger, "Query %d: Comenzando ejecución de query desde PC: %d", query_id, contexto->program_counter);
     
     while (!contexto->query_terminada && worker_activo) {
-        procesar_instruccion(contexto);
-        
-        if (config->retardo_memoria > 0) {
-            usleep(config->retardo_memoria * 1000); 
-        }
+   
+    pthread_mutex_lock(&query_actual.mutex);
+    bool sigue_en_ejecucion = query_actual.en_ejecucion;
+    pthread_mutex_unlock(&query_actual.mutex);
+    
+    if (!sigue_en_ejecucion) {
+        log_info(logger, "Query %d: Detenida por desalojo del Master", contexto->query_id);
+        break;  
+    }
+    procesar_instruccion(contexto);
+    
+    if (config->retardo_memoria > 0) {
+        usleep(config->retardo_memoria * 1000); 
+    }
     }
     
     
@@ -234,16 +244,26 @@ void ejecutar_create(t_query_context* contexto, t_instruction* inst) {
     printf("fd_storage: %d\n", fd_storage);
     t_opcode respuesta = recibir_opcode(fd_storage);
     printf("Respuesta CREATE: %d\n", respuesta);
-    if (respuesta != OK) {
-        
-        log_error(logger, "Query %d: Error al crear File %s:%s", 
-                 contexto->query_id, inst->file_name, inst->tag_name);
-        
-
-        notificar_error_a_master(contexto->query_id, ERROR_FILE_PREEXISTENTE); // o el que sea
-        
-        contexto->query_terminada = true;
-        return;
+   if (respuesta == QUERY_FINALIZADA_ERROR) {
+    t_buffer* buffer = recibir_buffer(fd_storage, logger, true);
+    t_motivo_finalizacion motivo = buffer_read_motivo(buffer);
+    buffer_destroy(buffer);
+    //LUCAS ESTO CAMBIE
+    log_error(logger, "Query %d: Error al crear File %s:%s - Motivo: %s", 
+             contexto->query_id, inst->file_name, inst->tag_name, 
+             motivo_to_string(motivo));
+    
+    contexto->opcode = QUERY_FINALIZADA_ERROR;
+    contexto->motivo = motivo;
+    contexto->query_terminada = true;
+    return;
+    
+    } else if (respuesta != OK) {
+    log_error(logger, "Query %d: Error desconocido al crear File", contexto->query_id);
+    contexto->opcode = QUERY_FINALIZADA_ERROR;
+    contexto->motivo = ERROR_DESCONOCIDO;
+    contexto->query_terminada = true;
+    return;
     }
     log_info(logger, "Query %d: CREATE %s:%s ejecutado correctamente", 
              contexto->query_id, inst->file_name, inst->tag_name);
@@ -263,11 +283,27 @@ void ejecutar_truncate(t_query_context* contexto, t_instruction* inst) {
     printf("Antes de recibir opcode TRUNCATE\n");
     t_opcode respuesta = recibir_opcode(fd_storage);
      printf("Antes de recibir despues\n");
-    if (respuesta != OK) {
-        notificar_error_a_master(contexto->query_id, ERROR_TAG_INEXISTENTE);
-        log_error(logger, "Query %d: Error al truncar File %s:%s a tamaño %d", contexto->query_id, inst->file_name, inst->tag_name, inst->tamanio);
-        contexto->query_terminada = true;
-        return;
+    //LUCAS ESTO CAMBIE
+    if (respuesta == QUERY_FINALIZADA_ERROR) {
+    t_buffer* buffer = recibir_buffer(fd_storage, logger, true);
+    t_motivo_finalizacion motivo = buffer_read_motivo(buffer);
+    buffer_destroy(buffer);
+    
+    log_error(logger, "Query %d: Error al truncar %s:%s - Motivo: %s", 
+             contexto->query_id, inst->file_name, inst->tag_name,
+             motivo_to_string(motivo));
+    
+    contexto->opcode = QUERY_FINALIZADA_ERROR;
+    contexto->motivo = motivo;
+    contexto->query_terminada = true;
+    return;
+    
+    } else if (respuesta != OK) {
+    log_error(logger, "Query %d: Error desconocido al truncar", contexto->query_id);
+    contexto->opcode = QUERY_FINALIZADA_ERROR;
+    contexto->motivo = ERROR_DESCONOCIDO;
+    contexto->query_terminada = true;
+    return;
     }
     
     log_info(logger, "Query %d: TRUNCATE %s:%s %d ejecutado correctamente", 
@@ -276,8 +312,14 @@ void ejecutar_truncate(t_query_context* contexto, t_instruction* inst) {
 
 void ejecutar_write(t_query_context* contexto, t_instruction* inst) {
     log_info(logger, "## Query %d: - Instrucción realizada: WRITE", contexto->query_id);
-    
-    
+    //LUCAS ESTO METI
+    if (inst->direccion_base < 0) {
+        log_error(logger, "Query %d: Dirección base negativa en WRITE", contexto->query_id);
+        contexto->opcode = QUERY_FINALIZADA_ERROR;
+        contexto->motivo = ERROR_FUERA_DE_LIMITE;
+        contexto->query_terminada = true;
+        return;
+    }
     int tamanio_contenido = inst->tamanio_contenido;
     bool resultado = escribir_memoria(contexto->query_id, inst->file_name, inst->tag_name, 
                                      inst->direccion_base, inst->contenido, tamanio_contenido);
@@ -335,12 +377,29 @@ void ejecutar_tag(t_query_context* contexto, t_instruction* inst) {
     // Esperar respuesta
     t_opcode respuesta = recibir_opcode(fd_storage);
     printf("Respuesta TAG: %d\n", respuesta);
-    if (respuesta != OK) {
-        log_error(logger, "Query %d: Error al crear TAG %s:%s desde %s:%s", 
-                 contexto->query_id, inst->file_destino, inst->tag_destino,
-                 inst->file_name, inst->tag_name);
-        contexto->query_terminada = true;
-        return;
+
+    //LUCAS CAMBIE ESTO
+    if (respuesta == QUERY_FINALIZADA_ERROR) {
+    t_buffer* buffer = recibir_buffer(fd_storage, logger, true);
+    t_motivo_finalizacion motivo = buffer_read_motivo(buffer);
+    buffer_destroy(buffer);
+    
+    log_error(logger, "Query %d: Error al crear TAG %s:%s desde %s:%s - Motivo: %s", 
+             contexto->query_id, inst->file_destino, inst->tag_destino,
+             inst->file_name, inst->tag_name, motivo_to_string(motivo));
+    
+    contexto->opcode = QUERY_FINALIZADA_ERROR;
+    contexto->motivo = motivo;  
+    contexto->query_terminada = true;
+    return;
+    
+    } else if (respuesta != OK) {
+    // Por si recibe otro opcode inesperado
+    log_error(logger, "Query %d: Error desconocido al crear TAG", contexto->query_id);
+    contexto->opcode = QUERY_FINALIZADA_ERROR;
+    contexto->motivo = ERROR_DESCONOCIDO;
+    contexto->query_terminada = true;
+    return;
     }
     
     log_info(logger, "Query %d: TAG %s:%s %s:%s ejecutado correctamente", 
