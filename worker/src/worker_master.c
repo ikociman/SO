@@ -3,14 +3,13 @@
 #include "query_interpreter.h"
 #include "worker_memoria.h"
 
-// Variable global para tracking de query en ejecución
-typedef struct {
-    bool en_ejecucion;
-    int query_id;
-    int pc_actual;
-    pthread_t hilo;
-    pthread_mutex_t mutex;
-} t_query_activa;
+
+t_query_activa query_actual = {
+    .en_ejecucion = false,
+    .query_id = -1,
+    .pc_actual = 0,
+    .mutex = PTHREAD_MUTEX_INITIALIZER
+};
 
 
 bool conectar_a_master(void) {
