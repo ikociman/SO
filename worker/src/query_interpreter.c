@@ -15,7 +15,6 @@ void ejecutar_query(int query_id, char* path_query, int pc_inicial) {
     contexto->program_counter = pc_inicial;
     contexto->query_terminada = false;
 
-    
     char* path_completo = obtener_path_completo(path_query);
     
     contexto->query_file = fopen(path_completo, "r");
@@ -30,12 +29,12 @@ void ejecutar_query(int query_id, char* path_query, int pc_inicial) {
     log_info(logger, "Query %d: Comenzando ejecución de query desde PC: %d", query_id, contexto->program_counter);
     
     while (!contexto->query_terminada && worker_activo) {
-   
+
     pthread_mutex_lock(&query_actual.mutex);
-    bool sigue_en_ejecucion = query_actual.en_ejecucion;
+    bool debe_parar = query_actual.parar;
     pthread_mutex_unlock(&query_actual.mutex);
     
-    if (!sigue_en_ejecucion) {
+    if (debe_parar) {
         log_info(logger, "Query %d: Detenida por desalojo del Master", contexto->query_id);
         break;  
     }
@@ -45,13 +44,15 @@ void ejecutar_query(int query_id, char* path_query, int pc_inicial) {
         usleep(config->retardo_memoria * 1000); 
     }
     }
-    
-    
+    pthread_mutex_lock(&query_actual.mutex);
+    bool fue_desalojada = query_actual.parar;
+    pthread_mutex_unlock(&query_actual.mutex);
+     if (!fue_desalojada) {
     log_info(logger, "Query %d: Enviando notificación de finalización al Master", query_id);
     
-    if(contexto->opcode==QUERY_FINALIZADA_ERROR){
+        if(contexto->opcode==QUERY_FINALIZADA_ERROR){
         enviar_error(fd_master, contexto->motivo);
-    }else{
+        }else{
         t_buffer* buffer = buffer_create(sizeof(int));
         buffer_add_int(buffer, query_id);    
         t_paquete* paquete = crear_paquete(OK, buffer);
@@ -61,16 +62,21 @@ void ejecutar_query(int query_id, char* path_query, int pc_inicial) {
             log_info(logger, "Query %d: Notificación de finalización enviada exitosamente", query_id);
         }
         eliminar_paquete(paquete);
-    }
+        }
+        }else {
+            log_info(logger, "Query %d: No se notifica fin al Master (fue desalojada)", query_id);
+        }
 
-    if (contexto->query_file) {
-        fclose(contexto->query_file);
-    }
-    free(contexto->path_query);
-    free(path_completo);
-    free(contexto);
+        if (contexto->query_file) {
+            fclose(contexto->query_file);
+        }
+        free(contexto->path_query);
+        free(path_completo);
+        free(contexto);
+
+        marcar_query_finalizada();
     
-    log_info(logger, "Query %d: Ejecución finalizada", query_id);
+        log_info(logger, "Query %d: Ejecución finalizada", query_id);
 }
 
 void procesar_instruccion(t_query_context* contexto) {
@@ -233,7 +239,13 @@ void ejecutar_instruccion(t_query_context* contexto, t_instruction* instruction)
 
 void ejecutar_create(t_query_context* contexto, t_instruction* inst) {
     log_info(logger, "## Query %d: - Instrucción realizada: CREATE", contexto->query_id);
-    
+    pthread_mutex_lock(&query_actual.mutex);
+    if (query_actual.parar) {
+        pthread_mutex_unlock(&query_actual.mutex);
+        contexto->query_terminada = true;
+        return;
+    }
+    pthread_mutex_unlock(&query_actual.mutex);
     // Serializar operación CREATE
     t_buffer* buffer = serializar_crear_file(contexto->query_id, inst->file_name, inst->tag_name);
     

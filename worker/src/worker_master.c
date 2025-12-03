@@ -3,15 +3,13 @@
 #include "query_interpreter.h"
 #include "worker_memoria.h"
 
-// Variable global para tracking de query en ejecución
-typedef struct {
-    bool en_ejecucion;
-    int query_id;
-    int pc_actual;
-    pthread_t hilo;
-    pthread_mutex_t mutex;
-} t_query_activa;
-
+t_query_activa query_actual = {
+    .en_ejecucion = false,
+    .query_id = -1,
+    .pc_actual = 0,
+    .mutex = PTHREAD_MUTEX_INITIALIZER,
+    .parar = false  
+};
 
 bool conectar_a_master(void) {
     log_info(logger, "Conectando a Master...");
@@ -21,7 +19,7 @@ bool conectar_a_master(void) {
         log_error(logger, "Error conectando a Master");
         return false;
     }
-    
+
     log_info(logger, "## Conexión al Master exitosa. IP: %s, Puerto: %d", 
              config->ip_master, config->puerto_master);
     
@@ -67,48 +65,62 @@ void atender_master(void) {
         }
         
         switch (opcode) {
+            //LUCAS ESTO CAMBIE ENTERO
             case DISPATCH: {
-                // Recibir contexto de ejecución (query_id, path_query, PC)
-                t_buffer* buffer = recibir_buffer(fd_master, logger, true);
-                int query_id = buffer_read_int(buffer);
-                uint32_t path_length;
-                char* path_query = buffer_read_string(buffer, &path_length);
-                int program_counter = buffer_read_int(buffer);
-                
-                buffer_destroy(buffer);
-                
-                log_info(logger, "## Query %d: Recibida para ejecución desde PC: %d", 
-                         query_id, program_counter);
-                
-                // Actualizar tracking de query activa
-                pthread_mutex_lock(&query_actual.mutex);
-                query_actual.en_ejecucion = true;
-                query_actual.query_id = query_id;
-                query_actual.pc_actual = program_counter;
+            // Recibir contexto de ejecución (query_id, path_query, PC)
+            t_buffer* buffer = recibir_buffer(fd_master, logger, true);
+            int query_id = buffer_read_int(buffer);
+            uint32_t path_length;
+            char* path_query = buffer_read_string(buffer, &path_length);
+            int program_counter = buffer_read_int(buffer);
+    
+            buffer_destroy(buffer);
+    
+            log_info(logger, "## Query %d: Recibida para ejecución desde PC: %d", 
+                    query_id, program_counter);
+    
+    
+            pthread_mutex_lock(&query_actual.mutex);
+            if (query_actual.en_ejecucion) {
+                log_warning(logger, "Llegó nuevo DISPATCH pero hay query anterior ejecutándose. Esperando...");
+                pthread_t hilo_anterior = query_actual.hilo;
                 pthread_mutex_unlock(&query_actual.mutex);
-                
-                // Crear parametros para el hilo de ejecución
-                t_query_params* params = malloc(sizeof(t_query_params));
-                params->query_id = query_id;
-                params->path_query = path_query;
-                params->program_counter = program_counter;
-                
-                // Ejecutar query en hilo separado
-                if (pthread_create(&query_actual.hilo, NULL, ejecutar_query_hilo, params) != 0) {
-                    log_error(logger, "Error creando hilo para Query %d", query_id);
-                    free(path_query);
-                    free(params);
-                    
-                    pthread_mutex_lock(&query_actual.mutex);
-                    query_actual.en_ejecucion = false;
-                    pthread_mutex_unlock(&query_actual.mutex);
-                    
-                    // Notificar error al Master
-                    responder_error(fd_master);
-                } else {
-                    pthread_detach(query_actual.hilo);
-                }
-                
+        
+       
+                pthread_join(hilo_anterior, NULL);
+        
+                pthread_mutex_lock(&query_actual.mutex);
+                log_info(logger, "Thread anterior terminó. Procediendo con nueva query.");
+            }
+    
+    
+            query_actual.en_ejecucion = true;
+            query_actual.query_id = query_id;
+            query_actual.pc_actual = program_counter;
+            query_actual.parar = false;
+            pthread_mutex_unlock(&query_actual.mutex);
+    
+            t_query_params* params = malloc(sizeof(t_query_params));
+            params->query_id = query_id;
+            params->path_query = path_query;
+            params->program_counter = program_counter;
+    
+            // Ejecutar query en hilo separado (SIN detach para poder hacer join)
+            if (pthread_create(&query_actual.hilo, NULL, ejecutar_query_hilo, params) != 0) {
+                log_error(logger, "Error creando hilo para Query %d", query_id);
+                free(path_query);
+                free(params);
+        
+                pthread_mutex_lock(&query_actual.mutex);
+                query_actual.en_ejecucion = false;
+                query_actual.parar = false;
+                pthread_mutex_unlock(&query_actual.mutex);
+        
+            
+            responder_error(fd_master);
+            break;}
+            // NO hacer pthread_detach - necesitamos poder hacer join
+    
                 break;
             }
             //LUCAS ESTO CAMBIE CASI ENTERO

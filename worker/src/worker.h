@@ -31,6 +31,7 @@ typedef struct {
     int pc_actual;
     pthread_t hilo;
     pthread_mutex_t mutex;
+    bool parar;
 } t_query_activa;
 extern t_query_activa query_actual;
 
