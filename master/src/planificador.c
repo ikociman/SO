@@ -78,7 +78,7 @@ void* hilo_aging_query(void* arg) {
         if (pcb->estado == ESTADO_READY && pcb->prioridad > 0) {
             int prioridad_anterior = pcb->prioridad;
             pcb->prioridad--;
-            log_info(logger, "## %d Cambio de prioridad: %d - %d", pcb->query_id, prioridad_anterior, pcb->prioridad);
+            log_info(logger, "## Query %d Cambio de prioridad: %d - %d", pcb->query_id, prioridad_anterior, pcb->prioridad);
             prioridad_aging = true;
         }        
         pthread_mutex_unlock(&mutex_cola[ESTADO_READY]);
