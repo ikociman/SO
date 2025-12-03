@@ -30,29 +30,7 @@ void* planificame_esta(void* arg){
                         print_colas(query_pcb);
                     }
                 }else{
-                    // Ver si desalojo
-                    pthread_mutex_lock(&mutex_cola[ESTADO_READY]);  
-                    pthread_mutex_lock(&mutex_cola[ESTADO_EXEC]);  
-                    t_pcb* ready = (t_pcb*)list_get_minimum(cola[ESTADO_READY], comparar_prioridad);
-                    t_pcb* exec = (t_pcb*)list_get_minimum(cola[ESTADO_EXEC], comparar_prioridad);
-                    if(ready->prioridad < exec->prioridad){
-                        // Desalojar                        
-                        desalojar_proceso(exec, false);
-                        pthread_mutex_lock(&desalojo);
-                        pthread_mutex_unlock(&mutex_cola[ESTADO_EXEC]);  
-                        pthread_mutex_unlock(&mutex_cola[ESTADO_READY]); 
-                        t_worker* exec_worker = exec->worker;
-                        exec->worker = NULL;
-                        ready->worker = exec_worker;
-                        exec_worker->pcb = ready;
-                        exec_worker->pid_asociado = ready->query_id;
-                        mover_entre_colas(ESTADO_EXEC, ESTADO_READY, exec->query_id);
-                        mover_entre_colas(ESTADO_READY, ESTADO_EXEC, ready->query_id);
-                        sem_post(&(exec_worker->asignado));
-                    }else{
-                        pthread_mutex_unlock(&mutex_cola[ESTADO_EXEC]);  
-                        pthread_mutex_unlock(&mutex_cola[ESTADO_READY]); 
-                    }                    
+                    planificar_con_desalojo();              
                 }
             }else{
                 log_error(logger, "## No hay workers para asociar a la query");
@@ -61,6 +39,34 @@ void* planificame_esta(void* arg){
         }
     }
     return NULL;
+}
+
+void planificar_con_desalojo(){
+    // Ver si desalojo
+    pthread_mutex_lock(&mutex_cola[ESTADO_READY]);  
+    pthread_mutex_lock(&mutex_cola[ESTADO_EXEC]);  
+    t_pcb* ready = (t_pcb*)list_get_minimum(cola[ESTADO_READY], comparar_prioridad);
+    t_pcb* exec = (t_pcb*)list_get_minimum(cola[ESTADO_EXEC], comparar_prioridad);
+    if(ready->prioridad < exec->prioridad){
+        // Desalojar                 
+        desalojar_proceso(exec, false);
+        pthread_mutex_lock(&desalojo);
+        pthread_mutex_unlock(&mutex_cola[ESTADO_EXEC]);  
+        pthread_mutex_unlock(&mutex_cola[ESTADO_READY]); 
+        t_worker* exec_worker = exec->worker;
+        exec->worker = NULL;
+        ready->worker = exec_worker;
+        ready->worker_fd = exec_worker->fd;
+        exec->worker_fd = -1;
+        exec_worker->pcb = ready;
+        exec_worker->pid_asociado = ready->query_id;
+        mover_entre_colas(ESTADO_EXEC, ESTADO_READY, exec->query_id);
+        mover_entre_colas(ESTADO_READY, ESTADO_EXEC, ready->query_id);
+        sem_post(&(exec_worker->asignado));
+    }else{
+        pthread_mutex_unlock(&mutex_cola[ESTADO_EXEC]);  
+        pthread_mutex_unlock(&mutex_cola[ESTADO_READY]); 
+    }   
 }
 
 void* hilo_aging_query(void* arg) {

@@ -54,7 +54,6 @@ void* hilo_cliente(void* arg){
                     // Esto seguro funciona con fifo, debo probar el resto
                     while(esperar_semaforos){
                         sem_wait(&(worker_struct->asignado));
-
                         if(worker_struct->pid_asociado != -1){
                             t_pcb* pcb = buscar_pcb_por_pid(ESTADO_EXEC, worker_struct->pid_asociado);
                             if(pcb==NULL){
