@@ -20,5 +20,8 @@ void print_colas(t_pcb* pcb);
 bool desalojar_proceso(t_pcb* pcb, bool query_control_desconectado);
 void liberar_lectura(t_read* r);
 void liberar_worker(t_worker* worker);
+void free_t_handshake(t_query_handshake* query_control);
+void free_t_worker_handshake(t_worker_handshake* worker);
+void free_pcb(t_pcb* pcb);
 
 #endif

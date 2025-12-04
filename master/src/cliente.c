@@ -15,6 +15,7 @@ void* hilo_cliente(void* arg){
                 int bytes_enviados = responder_ok(fd);
                 if(verifiacion_envio(bytes_enviados, fd, config->show_errors, logger)){
                     t_pcb *pcb = nuevo_pcb(query_control, qid, fd);
+                    free_t_handshake(query_control);
                     agregar_a_ready(pcb);
                     bool escucha_cliente=true;
                     while(escucha_cliente){
@@ -37,6 +38,7 @@ void* hilo_cliente(void* arg){
                         }
                     }
                 }else{
+                    free_t_handshake(query_control);
                     // No se pudo enviar CONFIRMACION handshake, ver que hacer, implementado como medida de segutridad
                 }
             }
@@ -47,8 +49,9 @@ void* hilo_cliente(void* arg){
                 int bytes_enviados = responder_ok(fd);
                 if(verifiacion_envio(bytes_enviados, fd, config->show_errors, logger)){
                     t_worker *worker_struct = nuevo_worker(worker, fd);
+                    free_t_worker_handshake(worker);
                     int worker_count = agregar_worker(worker_struct);
-                    log_info (logger, "## Se conecta el Worker %s - Cantidad total de Workers: %d",worker->id,worker_count);
+                    log_info (logger, "## Se conecta el Worker %s - Cantidad total de Workers: %d",worker_struct->id,worker_count);
                     sem_post(&planificar);
                     bool esperar_semaforos=true;
 
@@ -129,6 +132,7 @@ void* hilo_cliente(void* arg){
                         }
                     }
                 }else{
+                    free_t_worker_handshake(worker);
                     // No se pudo enviar CONFIRMACION handshake, ver que hacer
                 }
             }

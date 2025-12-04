@@ -27,6 +27,16 @@ void liberar_lectura(t_read* r) {
     free(r);
 }
 
+void free_t_handshake(t_query_handshake* query_control){
+    free(query_control->path_query);
+    free(query_control);
+}
+
+void free_t_worker_handshake(t_worker_handshake* worker){
+    free(worker->id);
+    free(worker);
+}
+
 t_pcb* nuevo_pcb(t_query_handshake* query_control, int QID, int socket_query){
     t_pcb* pcb = malloc(sizeof(t_pcb));
     t_temporal* temp = temporal_create();
@@ -126,6 +136,19 @@ bool desalojar_proceso(t_pcb* pcb, bool query_control_desconectado){
     }else{
         return false;
     }
+}
+
+void free_pcb(t_pcb* pcb){
+    if(pcb == NULL) return;
+    if(pcb->path_query != NULL){
+        free(pcb->path_query);
+    }
+    if(pcb->worker != NULL){
+        pcb->worker->pid_asociado = -1;
+        pcb->worker->pcb = NULL;
+        pcb->worker = NULL;
+    }
+    free(pcb);
 }
 
 t_pcb* mover_entre_colas(t_estados from, t_estados to, int pid){

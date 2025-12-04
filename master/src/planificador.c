@@ -35,6 +35,7 @@ void* planificame_esta(void* arg){
             }else{
                 log_error(logger, "## No hay workers para asociar a la query");
             }
+            list_destroy(workers_sin_pid);
             pthread_mutex_unlock(&mutex_workers);
         }
     }
@@ -44,7 +45,12 @@ void* planificame_esta(void* arg){
 void planificar_con_desalojo(){
     // Ver si desalojo
     pthread_mutex_lock(&mutex_cola[ESTADO_READY]);  
-    pthread_mutex_lock(&mutex_cola[ESTADO_EXEC]);  
+    pthread_mutex_lock(&mutex_cola[ESTADO_EXEC]); 
+    if(list_size(cola[ESTADO_READY]) == 0 || list_size(cola[ESTADO_EXEC]) == 0){
+        pthread_mutex_unlock(&mutex_cola[ESTADO_EXEC]);  
+        pthread_mutex_unlock(&mutex_cola[ESTADO_READY]); 
+        return;
+    } 
     t_pcb* ready = (t_pcb*)list_get_minimum(cola[ESTADO_READY], comparar_prioridad);
     t_pcb* exec = (t_pcb*)list_get_minimum(cola[ESTADO_EXEC], comparar_prioridad);
     if(ready->prioridad < exec->prioridad){
