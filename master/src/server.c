@@ -36,7 +36,7 @@ void* hilo_escucha(void* arg){
         if (pthread_create(&cliente, NULL, hilo_cliente, (void*)(intptr_t)fd_cliente) != 0){
             detener_ejecucion("Fallo la creacion del hilo de escuchas hilo_escucha()");
         }
-        
+        pthread_detach(cliente);
         
     }
     return NULL;
