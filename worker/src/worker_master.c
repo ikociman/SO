@@ -145,7 +145,7 @@ void atender_master(void) {
                 query_actual.en_ejecucion = false;
 
                 pthread_mutex_unlock(&query_actual.mutex);
-                usleep(10000); // 10ms, le tiene que dar tiempo al hilo para detectar el desalojo
+                 // 10ms, le tiene que dar tiempo al hilo para detectar el desalojo
 
                 // releer el Progam counter por si el hilo lo actualizó antes de detenerse
                 pthread_mutex_lock(&query_actual.mutex);
