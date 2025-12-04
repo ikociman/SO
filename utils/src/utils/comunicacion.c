@@ -227,6 +227,16 @@ void crear_y_enviar_paquete(int fd, t_opcode opcode, t_buffer* buffer, t_log *lo
     eliminar_paquete(paquete); // Al eliminar paquete se elimina el buffer tambien 
 }
 
+bool crear_y_enviar_paquete_response(int fd, t_opcode opcode, t_buffer* buffer, t_log *logger){
+    t_paquete* paquete = crear_paquete(opcode, buffer);
+    if (!verifiacion_envio(enviar_paquete(fd, paquete), fd, false, logger)) {
+        eliminar_paquete(paquete); // Al eliminar paquete se elimina el buffer tambien 
+        return false;
+    }
+    eliminar_paquete(paquete); // Al eliminar paquete se elimina el buffer tambien 
+    return true;
+}
+
 void eliminar_paquete(t_paquete* paquete){
 	buffer_destroy(paquete->buffer);
 	free(paquete);

@@ -58,6 +58,7 @@ void planificar_con_desalojo(){
         ready->worker = exec_worker;
         ready->worker_fd = exec_worker->fd;
         exec->worker_fd = -1;
+        exec->solicitud_desalojo = false;
         exec_worker->pcb = ready;
         exec_worker->pid_asociado = ready->query_id;
         mover_entre_colas(ESTADO_EXEC, ESTADO_READY, exec->query_id);

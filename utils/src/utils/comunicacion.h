@@ -63,6 +63,7 @@ void* serializar_paquete(t_paquete* paquete); // [codigo_operacion][size][stream
 int enviar_paquete(int fd, t_paquete* paquete);
 void eliminar_paquete(t_paquete* paquete);
 void crear_y_enviar_paquete(int fd, t_opcode opcode, t_buffer* buffer, t_log *logger);
+bool crear_y_enviar_paquete_response(int fd, t_opcode opcode, t_buffer* buffer, t_log *logger);
 
 //Funcion handshake
 void handshake(int fd, t_opcode opcode, t_buffer* buffer, t_log *logger);

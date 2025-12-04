@@ -32,6 +32,7 @@ void* hilo_cliente(void* arg){
                                 desalojar_proceso(pcb, true);
                             }
                         }else{
+                            log_error(logger, "ACA PASO ALGO PARANORMAL LOKITA!");
                             // Aca esta todo bien, por ahora no hay que hacer narnja
                         }
                     }
@@ -108,9 +109,12 @@ void* hilo_cliente(void* arg){
                                         // Retransmision de lectura a query control
                                         t_read* lectura=get_contexto_read(fd);
                                         t_buffer* buffer = crear_contexto_read(lectura);
-                                        crear_y_enviar_paquete(pcb->socket_query_control, LECTURA, buffer, logger);
-                                        liberar_lectura(lectura);
-                                        log_info (logger, "## Se envía un mensaje de lectura de la Query %d en el Worker %s al Query Control",pcb->query_id,worker_struct->id);   
+                                        if(crear_y_enviar_paquete_response(pcb->socket_query_control, LECTURA, buffer, logger)){
+                                            liberar_lectura(lectura);
+                                            log_info (logger, "## Se envía un mensaje de lectura de la Query %d en el Worker %s al Query Control",pcb->query_id,worker_struct->id);   
+                                        }else{
+                                            liberar_lectura(lectura);
+                                        }
                                     }else{
                                         // Se desconecta el worker
                                         escucha_cliente=false;
