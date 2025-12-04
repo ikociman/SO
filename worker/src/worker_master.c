@@ -85,10 +85,7 @@ void atender_master(void) {
                 log_warning(logger, "Llegó nuevo DISPATCH pero hay query anterior ejecutándose. Esperando...");
                 pthread_t hilo_anterior = query_actual.hilo;
                 pthread_mutex_unlock(&query_actual.mutex);
-        
-       
                 pthread_join(hilo_anterior, NULL);
-        
                 pthread_mutex_lock(&query_actual.mutex);
                 log_info(logger, "Thread anterior terminó. Procediendo con nueva query.");
             }
@@ -125,42 +122,52 @@ void atender_master(void) {
             }
             //LUCAS ESTO CAMBIE CASI ENTERO
             case DESALOJO: {
-                // Solicitud de desalojo del Master
+                log_debug(logger, "## Recibida solicitud de DESALOJO del Master");
+                
                 pthread_mutex_lock(&query_actual.mutex);
                 
                 if (!query_actual.en_ejecucion) {
-                    log_warning(logger, "Se recibió solicitud de desalojo pero no hay query en ejecución");
+                    log_warning(logger, "No hay query en ejecución para desalojar");
                     pthread_mutex_unlock(&query_actual.mutex);
                     break;
                 }
+                
                 int query_id_desalojar = query_actual.query_id;
-                int pc_actual = query_actual.pc_actual;
+                pthread_t hilo_a_esperar = query_actual.hilo;
                 
-                log_info(logger, "## Query %d: Desalojada por pedido del Master", query_id_desalojar);
+                // Señalizar al hilo que debe parar
+                query_actual.parar = true;
                 
-                // Hacer flush de todas las páginas modificadas antes de desalojar
+                // ← NO MARQUES en_ejecucion = false ACÁ
+                
+                pthread_mutex_unlock(&query_actual.mutex);
+                
+                // Esperar a que el hilo REALMENTE termine
+                log_debug(logger, "Esperando que Query %d termine...", query_id_desalojar);
+                pthread_join(hilo_a_esperar, NULL);
+                log_debug(logger, "Query %d terminó correctamente", query_id_desalojar);
+                
+                // AHORA SÍ: leer PC final, hacer flush y marcar como no en ejecución
+                pthread_mutex_lock(&query_actual.mutex);
+                int pc_final = query_actual.pc_actual;
+                
                 flush_todas_las_paginas_modificadas(query_id_desalojar);
                 
-                // Marcar query como no en ejecución
+                // Recién ahora marcamos como no en ejecución
                 query_actual.en_ejecucion = false;
-
+                query_actual.parar = false;  // Resetear la flag
+                
                 pthread_mutex_unlock(&query_actual.mutex);
-                usleep(10000); // 10ms, le tiene que dar tiempo al hilo para detectar el desalojo
-
-                // releer el Progam counter por si el hilo lo actualizó antes de detenerse
-                pthread_mutex_lock(&query_actual.mutex);
-                pc_actual = query_actual.pc_actual;
-                pthread_mutex_unlock(&query_actual.mutex);   
-
+                
                 // Enviar contexto al Master
                 t_buffer* resp_buffer = buffer_create(sizeof(int) * 2);
                 buffer_add_int(resp_buffer, query_id_desalojar);
-                buffer_add_int(resp_buffer, pc_actual); 
+                buffer_add_int(resp_buffer, pc_final);
                 
                 crear_y_enviar_paquete(fd_master, OK, resp_buffer, logger);
                 
-                log_info(logger, "Query %d: Contexto de desalojo enviado al Master (PC: %d)", 
-                         query_id_desalojar, pc_actual);
+                log_info(logger, "Query %d: Desalojada correctamente (PC: %d)", 
+                        query_id_desalojar, pc_final);
                 break;
             }
             default:
@@ -193,5 +200,6 @@ void marcar_query_finalizada(void) {
     query_actual.en_ejecucion = false;
     query_actual.query_id = -1;
     query_actual.pc_actual = 0;
+    query_actual.parar = false;  // ← Resetear también esta flag
     pthread_mutex_unlock(&query_actual.mutex);
 }

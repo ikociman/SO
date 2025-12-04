@@ -7,76 +7,107 @@ extern int tam_bloque; // Tamanioo de bloque recibido de Storage
 extern t_query_activa query_actual;
 
 void ejecutar_query(int query_id, char* path_query, int pc_inicial) {
-    log_info(logger, "## Query %d: Se recibe la Query. El path de operaciones es: %s", query_id, path_query);
+    log_info(logger, "## Query %d: Se recibe la Query. El path de operaciones es: %s", 
+             query_id, path_query);
     
+    // Inicializar contexto
     t_query_context* contexto = malloc(sizeof(t_query_context));
     contexto->query_id = query_id;
     contexto->path_query = string_duplicate(path_query);
     contexto->program_counter = pc_inicial;
     contexto->query_terminada = false;
-
+    contexto->query_file = NULL;  // Importante inicializar
+    
+    // Obtener path completo (declarado FUERA de cualquier bloque)
     char* path_completo = obtener_path_completo(path_query);
     
+    // Abrir archivo
     contexto->query_file = fopen(path_completo, "r");
     if (!contexto->query_file) {
-        log_error(logger, "Query %d: Error al abrir archivo de query: %s", query_id, path_completo);
+        log_error(logger, "Query %d: Error al abrir archivo de query: %s", 
+                  query_id, path_completo);
+        // Cleanup y salir
         free(path_completo);
         free(contexto->path_query);
         free(contexto);
+        marcar_query_finalizada();
         return;
     }
     
-    log_info(logger, "Query %d: Comenzando ejecución de query desde PC: %d", query_id, contexto->program_counter);
+    log_info(logger, "Query %d: Comenzando ejecución de query desde PC: %d", 
+             query_id, contexto->program_counter);
     
+    // Loop principal de ejecución
     while (!contexto->query_terminada && worker_activo) {
-
-    pthread_mutex_lock(&query_actual.mutex);
-    bool debe_parar = query_actual.parar;
-    pthread_mutex_unlock(&query_actual.mutex);
+        // Chequear si hay que parar por desalojo
+        pthread_mutex_lock(&query_actual.mutex);
+        bool debe_parar = query_actual.parar;
+        pthread_mutex_unlock(&query_actual.mutex);
+        
+        if (debe_parar) {
+            log_debug(logger, "Query %d: Detenida por desalojo del Master en PC: %d", 
+                      contexto->query_id, contexto->program_counter);
+            break;  // ← CAMBIO: usar break en vez de return
+        }
+        
+        // Ejecutar instrucción
+        procesar_instruccion(contexto);
+        
+        // Actualizar PC global después de cada instrucción
+        actualizar_pc_query(contexto->program_counter);
+        
+        // Retardo si está configurado
+        if (config->retardo_memoria > 0) {
+            usleep(config->retardo_memoria * 1000);
+        }
+    }
     
-    if (debe_parar) {
-        log_info(logger, "Query %d: Detenida por desalojo del Master", contexto->query_id);
-        break;  
-    }
-    procesar_instruccion(contexto);
-    
-    if (config->retardo_memoria > 0) {
-        usleep(config->retardo_memoria * 1000); 
-    }
-    }
+    // Verificar si fue desalojada o terminó normalmente
     pthread_mutex_lock(&query_actual.mutex);
     bool fue_desalojada = query_actual.parar;
     pthread_mutex_unlock(&query_actual.mutex);
-     if (!fue_desalojada) {
-    log_info(logger, "Query %d: Enviando notificación de finalización al Master", query_id);
     
-        if(contexto->opcode==QUERY_FINALIZADA_ERROR){
-        enviar_error(fd_master, contexto->motivo);
-        }else{
-        t_buffer* buffer = buffer_create(sizeof(int));
-        buffer_add_int(buffer, query_id);    
-        t_paquete* paquete = crear_paquete(OK, buffer);
-        if (enviar_paquete(fd_master, paquete) <= 0) {
-            log_error(logger, "Error enviando notificación de fin de Query %d", query_id);
+    if (!fue_desalojada) {
+        // Query terminó normalmente - notificar al Master
+        log_info(logger, "Query %d: Enviando notificación de finalización al Master", 
+                 query_id);
+        
+        if (contexto->opcode == QUERY_FINALIZADA_ERROR) {
+            enviar_error(fd_master, contexto->motivo);
         } else {
-            log_info(logger, "Query %d: Notificación de finalización enviada exitosamente", query_id);
+            t_buffer* buffer = buffer_create(sizeof(int));
+            buffer_add_int(buffer, query_id);
+            t_paquete* paquete = crear_paquete(OK, buffer);
+            
+            if (enviar_paquete(fd_master, paquete) <= 0) {
+                log_error(logger, "Error enviando notificación de fin de Query %d", 
+                          query_id);
+            } else {
+                log_info(logger, "Query %d: Notificación de finalización enviada exitosamente", 
+                         query_id);
+            }
+            
+            eliminar_paquete(paquete);
         }
-        eliminar_paquete(paquete);
-        }
-        }else {
-            log_info(logger, "Query %d: No se notifica fin al Master (fue desalojada)", query_id);
-        }
-
-        if (contexto->query_file) {
-            fclose(contexto->query_file);
-        }
-        free(contexto->path_query);
-        free(path_completo);
-        free(contexto);
-
-        marcar_query_finalizada();
+    } else {
+        log_info(logger, "Query %d: No se notifica fin al Master (fue desalojada en PC: %d)", 
+                 query_id, contexto->program_counter);
+        
+        // Actualizar PC final antes de salir
+        actualizar_pc_query(contexto->program_counter);
+    }
     
-        log_info(logger, "Query %d: Ejecución finalizada", query_id);
+    // Cleanup - SIEMPRE se ejecuta
+    if (contexto->query_file) {
+        fclose(contexto->query_file);
+    }
+    free(contexto->path_query);
+    free(path_completo);
+    free(contexto);
+    
+    marcar_query_finalizada();
+    
+    log_info(logger, "Query %d: Ejecución finalizada", query_id);
 }
 
 void procesar_instruccion(t_query_context* contexto) {
