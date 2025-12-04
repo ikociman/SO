@@ -786,7 +786,7 @@ void escribir_bloque(t_worker_handshake* id_worker, int fd, t_write_bloque* writ
     }
 
     if(verificar_estado_file_tag(write_bloque->file)!=0){
-
+        log_error(logger, "Query %d: Error de escritura - Estado COMMITED %s:%s", write_bloque->file->query_id, write_bloque->file->nombre_file, write_bloque->file->tag);
         // Enviar respuesta de error al worker
         enviar_error(fd, ERROR_ESCRITURA_NO_PERMITIDA);
         return;
