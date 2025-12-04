@@ -1,4 +1,4 @@
-debe#include <worker.h>
+#include <worker.h>
 #include <includes.h>
 #include "query_interpreter.h"
 #include "worker_memoria.h"
@@ -145,7 +145,7 @@ void atender_master(void) {
                 query_actual.en_ejecucion = false;
 
                 pthread_mutex_unlock(&query_actual.mutex);
-                 // 10ms, le tiene que dar tiempo al hilo para detectar el desalojo
+                usleep(10000); // 10ms, le tiene que dar tiempo al hilo para detectar el desalojo
 
                 // releer el Progam counter por si el hilo lo actualizó antes de detenerse
                 pthread_mutex_lock(&query_actual.mutex);
