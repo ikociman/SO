@@ -450,14 +450,7 @@ void ejecutar_tag(t_query_context* contexto, t_instruction* inst) {
 }
 
 void ejecutar_commit(t_query_context* contexto, t_instruction* inst) {
-    log_info(logger, "## Query %d: - Instrucción realizada: COMMIT", contexto->query_id);
-    // Antes de COMMIT, ejecutar flush
-    t_instruction flush_inst;
-    flush_inst.type = INST_FLUSH;
-    flush_inst.file_name = inst->file_name;
-    flush_inst.tag_name = inst->tag_name;
-    ejecutar_flush(contexto, &flush_inst);
-    //NUEVO
+    log_info(logger, "## Query %d: - InstrucciÃ³n realizada: COMMIT", contexto->query_id);    
     pthread_mutex_lock(&query_actual.mutex);
     if (query_actual.parar) {
         pthread_mutex_unlock(&query_actual.mutex);
@@ -466,20 +459,33 @@ void ejecutar_commit(t_query_context* contexto, t_instruction* inst) {
     }
     pthread_mutex_unlock(&query_actual.mutex);
 
+    
+    // Antes de COMMIT, ejecutar flush
+    t_instruction flush_inst;
+    flush_inst.type = INST_FLUSH;
+    flush_inst.file_name = inst->file_name;
+    flush_inst.tag_name = inst->tag_name;
+    ejecutar_flush(contexto, &flush_inst);
+    
     if (contexto->query_terminada) {
-        log_info(logger, "Query %d: No se realiza COMMIT porque fallo el flush ", contexto->query_id);
         return; // Si flush fallo, no continuar
     }
     
     // Serializar opp COMMIT
     t_buffer* buffer = serializar_commit_tag(contexto->query_id, inst->file_name, inst->tag_name);
     
+    log_info(logger, "Query %d: Enviando COMMIT_TAG a Storage para %s:%s (fd_storage=%d)", 
+             contexto->query_id, inst->file_name, inst->tag_name, fd_storage);
+    
     // Enviar al Storage
     crear_y_enviar_paquete(fd_storage, COMMIT_TAG, buffer, logger);
+    
+    log_info(logger, "Query %d: COMMIT_TAG enviado, esperando respuesta...", contexto->query_id);
     
     // Esperar respuesta
     t_opcode respuesta = recibir_opcode(fd_storage);
     printf("Respuesta COMMIT: %d\n", respuesta);
+    fflush(stdout);  // Forzar impresión inmediata
 
     if(respuesta==QUERY_FINALIZADA_ERROR){
         log_error(logger, "Query %d: Error al hacer COMMIT de %s:%s", 
@@ -492,8 +498,8 @@ void ejecutar_commit(t_query_context* contexto, t_instruction* inst) {
         buffer_destroy(buffer);
         return;
     }else if (respuesta == ERROR) {
-        // Storage envía ERROR sin motivo específico
-        log_error(logger, "Query %d: Storage respondió ERROR al hacer COMMIT de %s:%s", 
+        // ERROR puede ser: timeout, desconexión de Storage, o Storage envió ERROR
+        log_error(logger, "Query %d: No se recibió respuesta válida de Storage al hacer COMMIT de %s:%s (posible timeout o desconexión)", 
                  contexto->query_id, inst->file_name, inst->tag_name);
         contexto->opcode = QUERY_FINALIZADA_ERROR;
         contexto->motivo = ERROR_DESCONOCIDO;
@@ -552,7 +558,8 @@ void ejecutar_delete(t_query_context* contexto, t_instruction* inst) {
     
     // Enviar al Storage
     crear_y_enviar_paquete(fd_storage, ELIMINAR_TAG, buffer, logger);
-    
+    t_opcode respuesta = recibir_opcode(fd_storage);
+    printf("Respuesta DELETE: %d\n", respuesta);
     // Esperar respuesta
     if (respuesta == QUERY_FINALIZADA_ERROR) {
         t_buffer* buffer = recibir_buffer(fd_storage, logger, true);

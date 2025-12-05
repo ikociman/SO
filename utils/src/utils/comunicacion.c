@@ -66,7 +66,6 @@ t_opcode recibir_opcode(int fd){
 	if(recv(fd, &cod_op, sizeof(t_opcode), MSG_WAITALL) > 0){
 		return cod_op;
     }else{
-		close(fd);
 		return ERROR;
 	}
 }

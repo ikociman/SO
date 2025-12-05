@@ -10,7 +10,7 @@ bool conectar_a_storage(void) {
         return false;
     }
     struct timeval timeout;
-    timeout.tv_sec = 5;  // 5 segundos
+    timeout.tv_sec = 30;  // 5 segundos
     timeout.tv_usec = 0; 
     setsockopt(fd_storage, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout));
   
