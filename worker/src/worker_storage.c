@@ -9,11 +9,7 @@ bool conectar_a_storage(void) {
         log_error(logger, "Error conectando a Storage");
         return false;
     }
-    struct timeval timeout;
-    timeout.tv_sec = 30;  // 5 segundos
-    timeout.tv_usec = 0; 
-    setsockopt(fd_storage, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout));
-  
+    
     log_info(logger, "## Conexión al Storage exitosa. IP: %s, Puerto: %d", 
              config->ip_storage, config->puerto_storage);
     

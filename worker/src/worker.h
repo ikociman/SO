@@ -25,15 +25,6 @@ extern int fd_storage;
 extern int tam_bloque;
 extern bool worker_activo;
 
-typedef struct {
-    bool en_ejecucion;
-    int query_id;
-    int pc_actual;
-    pthread_t hilo;
-    pthread_mutex_t mutex;
-    bool parar;
-} t_query_activa;
-extern t_query_activa query_actual;
 
 // configs.c
 t_worker_config* cargar_configuracion(char* path_config);

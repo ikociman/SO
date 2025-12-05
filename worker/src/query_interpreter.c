@@ -4,7 +4,6 @@
 #include "worker_memoria.h"
 
 extern int tam_bloque; // Tamanioo de bloque recibido de Storage
-extern t_query_activa query_actual;
 
 void ejecutar_query(int query_id, char* path_query, int pc_inicial) {
     log_info(logger, "## Query %d: Se recibe la Query. El path de operaciones es: %s", query_id, path_query);
@@ -15,6 +14,7 @@ void ejecutar_query(int query_id, char* path_query, int pc_inicial) {
     contexto->program_counter = pc_inicial;
     contexto->query_terminada = false;
 
+    
     char* path_completo = obtener_path_completo(path_query);
     
     contexto->query_file = fopen(path_completo, "r");
@@ -29,30 +29,19 @@ void ejecutar_query(int query_id, char* path_query, int pc_inicial) {
     log_info(logger, "Query %d: Comenzando ejecución de query desde PC: %d", query_id, contexto->program_counter);
     
     while (!contexto->query_terminada && worker_activo) {
-
-    pthread_mutex_lock(&query_actual.mutex);
-    bool debe_parar = query_actual.parar;
-    pthread_mutex_unlock(&query_actual.mutex);
+        procesar_instruccion(contexto);
+        
+        if (config->retardo_memoria > 0) {
+            usleep(config->retardo_memoria * 1000); 
+        }
+    }
     
-    if (debe_parar) {
-        log_info(logger, "Query %d: Detenida por desalojo del Master", contexto->query_id);
-        break;  
-    }
-    procesar_instruccion(contexto);
     
-    if (config->retardo_memoria > 0) {
-        usleep(config->retardo_memoria * 1000); 
-    }
-    }
-    pthread_mutex_lock(&query_actual.mutex);
-    bool fue_desalojada = query_actual.parar;
-    pthread_mutex_unlock(&query_actual.mutex);
-     if (!fue_desalojada) {
     log_info(logger, "Query %d: Enviando notificación de finalización al Master", query_id);
     
-        if(contexto->opcode==QUERY_FINALIZADA_ERROR){
+    if(contexto->opcode==QUERY_FINALIZADA_ERROR){
         enviar_error(fd_master, contexto->motivo);
-        }else{
+    }else{
         t_buffer* buffer = buffer_create(sizeof(int));
         buffer_add_int(buffer, query_id);    
         t_paquete* paquete = crear_paquete(OK, buffer);
@@ -62,21 +51,16 @@ void ejecutar_query(int query_id, char* path_query, int pc_inicial) {
             log_info(logger, "Query %d: Notificación de finalización enviada exitosamente", query_id);
         }
         eliminar_paquete(paquete);
-        }
-        }else {
-            log_info(logger, "Query %d: No se notifica fin al Master (fue desalojada)", query_id);
-        }
+    }
 
-        if (contexto->query_file) {
-            fclose(contexto->query_file);
-        }
-        free(contexto->path_query);
-        free(path_completo);
-        free(contexto);
-
-        marcar_query_finalizada();
+    if (contexto->query_file) {
+        fclose(contexto->query_file);
+    }
+    free(contexto->path_query);
+    free(path_completo);
+    free(contexto);
     
-        log_info(logger, "Query %d: Ejecución finalizada", query_id);
+    log_info(logger, "Query %d: Ejecución finalizada", query_id);
 }
 
 void procesar_instruccion(t_query_context* contexto) {
@@ -239,13 +223,7 @@ void ejecutar_instruccion(t_query_context* contexto, t_instruction* instruction)
 
 void ejecutar_create(t_query_context* contexto, t_instruction* inst) {
     log_info(logger, "## Query %d: - Instrucción realizada: CREATE", contexto->query_id);
-    pthread_mutex_lock(&query_actual.mutex);
-    if (query_actual.parar) {
-        pthread_mutex_unlock(&query_actual.mutex);
-        contexto->query_terminada = true;
-        return;
-    }
-    pthread_mutex_unlock(&query_actual.mutex);
+    
     // Serializar operación CREATE
     t_buffer* buffer = serializar_crear_file(contexto->query_id, inst->file_name, inst->tag_name);
     
@@ -256,26 +234,16 @@ void ejecutar_create(t_query_context* contexto, t_instruction* inst) {
     printf("fd_storage: %d\n", fd_storage);
     t_opcode respuesta = recibir_opcode(fd_storage);
     printf("Respuesta CREATE: %d\n", respuesta);
-   if (respuesta == QUERY_FINALIZADA_ERROR) {
-    t_buffer* buffer = recibir_buffer(fd_storage, logger, true);
-    t_motivo_finalizacion motivo = buffer_read_motivo(buffer);
-    buffer_destroy(buffer);
-    //LUCAS ESTO CAMBIE
-    log_error(logger, "Query %d: Error al crear File %s:%s - Motivo: %s", 
-             contexto->query_id, inst->file_name, inst->tag_name, 
-             motivo_to_string(motivo));
-    
-    contexto->opcode = QUERY_FINALIZADA_ERROR;
-    contexto->motivo = motivo;
-    contexto->query_terminada = true;
-    return;
-    
-    } else if (respuesta != OK) {
-    log_error(logger, "Query %d: Error desconocido al crear File", contexto->query_id);
-    contexto->opcode = QUERY_FINALIZADA_ERROR;
-    contexto->motivo = ERROR_DESCONOCIDO;
-    contexto->query_terminada = true;
-    return;
+    if (respuesta != OK) {
+        
+        log_error(logger, "Query %d: Error al crear File %s:%s", 
+                 contexto->query_id, inst->file_name, inst->tag_name);
+        
+
+        notificar_error_a_master(contexto->query_id, ERROR_FILE_PREEXISTENTE); // o el que sea
+        
+        contexto->query_terminada = true;
+        return;
     }
     log_info(logger, "Query %d: CREATE %s:%s ejecutado correctamente", 
              contexto->query_id, inst->file_name, inst->tag_name);
@@ -290,39 +258,16 @@ void ejecutar_truncate(t_query_context* contexto, t_instruction* inst) {
     
     // Enviar al Storage
     crear_y_enviar_paquete(fd_storage, TRUNCAR_FILE, buffer, logger);
-
-    pthread_mutex_lock(&query_actual.mutex);
-    if (query_actual.parar) {
-        pthread_mutex_unlock(&query_actual.mutex);
-        contexto->query_terminada = true;
-        return;
-    }
-    pthread_mutex_unlock(&query_actual.mutex);
+    
     // Esperar respuesta
     printf("Antes de recibir opcode TRUNCATE\n");
     t_opcode respuesta = recibir_opcode(fd_storage);
      printf("Antes de recibir despues\n");
-    //LUCAS ESTO CAMBIE
-    if (respuesta == QUERY_FINALIZADA_ERROR) {
-    t_buffer* buffer = recibir_buffer(fd_storage, logger, true);
-    t_motivo_finalizacion motivo = buffer_read_motivo(buffer);
-    buffer_destroy(buffer);
-    
-    log_error(logger, "Query %d: Error al truncar %s:%s - Motivo: %s", 
-             contexto->query_id, inst->file_name, inst->tag_name,
-             motivo_to_string(motivo));
-    
-    contexto->opcode = QUERY_FINALIZADA_ERROR;
-    contexto->motivo = motivo;
-    contexto->query_terminada = true;
-    return;
-    
-    } else if (respuesta != OK) {
-    log_error(logger, "Query %d: Error desconocido al truncar", contexto->query_id);
-    contexto->opcode = QUERY_FINALIZADA_ERROR;
-    contexto->motivo = ERROR_DESCONOCIDO;
-    contexto->query_terminada = true;
-    return;
+    if (respuesta != OK) {
+        notificar_error_a_master(contexto->query_id, ERROR_TAG_INEXISTENTE);
+        log_error(logger, "Query %d: Error al truncar File %s:%s a tamaño %d", contexto->query_id, inst->file_name, inst->tag_name, inst->tamanio);
+        contexto->query_terminada = true;
+        return;
     }
     
     log_info(logger, "Query %d: TRUNCATE %s:%s %d ejecutado correctamente", 
@@ -331,22 +276,8 @@ void ejecutar_truncate(t_query_context* contexto, t_instruction* inst) {
 
 void ejecutar_write(t_query_context* contexto, t_instruction* inst) {
     log_info(logger, "## Query %d: - Instrucción realizada: WRITE", contexto->query_id);
-
-    pthread_mutex_lock(&query_actual.mutex);
-    if (query_actual.parar) {
-        pthread_mutex_unlock(&query_actual.mutex);
-        contexto->query_terminada = true;
-        return;
-    }
-    pthread_mutex_unlock(&query_actual.mutex);
-    //LUCAS ESTO METI
-    if (inst->direccion_base < 0) {
-        log_error(logger, "Query %d: Dirección base negativa en WRITE", contexto->query_id);
-        contexto->opcode = QUERY_FINALIZADA_ERROR;
-        contexto->motivo = ERROR_FUERA_DE_LIMITE;
-        contexto->query_terminada = true;
-        return;
-    }
+    
+    
     int tamanio_contenido = inst->tamanio_contenido;
     bool resultado = escribir_memoria(contexto->query_id, inst->file_name, inst->tag_name, 
                                      inst->direccion_base, inst->contenido, tamanio_contenido);
@@ -364,14 +295,7 @@ void ejecutar_write(t_query_context* contexto, t_instruction* inst) {
 
 void ejecutar_read(t_query_context* contexto, t_instruction* inst) {
     log_info(logger, "## Query %d: - Instrucción realizada: READ", contexto->query_id);
-
-    pthread_mutex_lock(&query_actual.mutex);
-    if (query_actual.parar) {
-        pthread_mutex_unlock(&query_actual.mutex);
-        contexto->query_terminada = true;
-        return;
-    }
-    pthread_mutex_unlock(&query_actual.mutex);
+    
     // Leer de memoria usando el sistema de memoria
     char* contenido = malloc(inst->tamanio + 1);
     bool resultado = leer_memoria(contexto->query_id, inst->file_name, inst->tag_name,
@@ -400,14 +324,6 @@ void ejecutar_read(t_query_context* contexto, t_instruction* inst) {
 void ejecutar_tag(t_query_context* contexto, t_instruction* inst) {
     log_info(logger, "## Query %d: - Instrucción realizada: TAG", contexto->query_id);
     
-    pthread_mutex_lock(&query_actual.mutex);
-    if (query_actual.parar) {
-        pthread_mutex_unlock(&query_actual.mutex);
-        contexto->query_terminada = true;
-        return;
-    }
-    pthread_mutex_unlock(&query_actual.mutex);
-
     // Serializar opp TAG
     t_buffer* buffer = serializar_tag_file(contexto->query_id, inst->file_name, inst->tag_name,
                                            inst->file_destino, inst->tag_destino);
@@ -419,29 +335,12 @@ void ejecutar_tag(t_query_context* contexto, t_instruction* inst) {
     // Esperar respuesta
     t_opcode respuesta = recibir_opcode(fd_storage);
     printf("Respuesta TAG: %d\n", respuesta);
-
-    //LUCAS CAMBIE ESTO
-    if (respuesta == QUERY_FINALIZADA_ERROR) {
-    t_buffer* buffer = recibir_buffer(fd_storage, logger, true);
-    t_motivo_finalizacion motivo = buffer_read_motivo(buffer);
-    buffer_destroy(buffer);
-    
-    log_error(logger, "Query %d: Error al crear TAG %s:%s desde %s:%s - Motivo: %s", 
-             contexto->query_id, inst->file_destino, inst->tag_destino,
-             inst->file_name, inst->tag_name, motivo_to_string(motivo));
-    
-    contexto->opcode = QUERY_FINALIZADA_ERROR;
-    contexto->motivo = motivo;  
-    contexto->query_terminada = true;
-    return;
-    
-    } else if (respuesta != OK) {
-    // Por si recibe otro opcode inesperado
-    log_error(logger, "Query %d: Error desconocido al crear TAG", contexto->query_id);
-    contexto->opcode = QUERY_FINALIZADA_ERROR;
-    contexto->motivo = ERROR_DESCONOCIDO;
-    contexto->query_terminada = true;
-    return;
+    if (respuesta != OK) {
+        log_error(logger, "Query %d: Error al crear TAG %s:%s desde %s:%s", 
+                 contexto->query_id, inst->file_destino, inst->tag_destino,
+                 inst->file_name, inst->tag_name);
+        contexto->query_terminada = true;
+        return;
     }
     
     log_info(logger, "Query %d: TAG %s:%s %s:%s ejecutado correctamente", 
@@ -450,15 +349,7 @@ void ejecutar_tag(t_query_context* contexto, t_instruction* inst) {
 }
 
 void ejecutar_commit(t_query_context* contexto, t_instruction* inst) {
-    log_info(logger, "## Query %d: - InstrucciÃ³n realizada: COMMIT", contexto->query_id);    
-    pthread_mutex_lock(&query_actual.mutex);
-    if (query_actual.parar) {
-        pthread_mutex_unlock(&query_actual.mutex);
-        contexto->query_terminada = true;
-        return;
-    }
-    pthread_mutex_unlock(&query_actual.mutex);
-
+    log_info(logger, "## Query %d: - Instrucción realizada: COMMIT", contexto->query_id);
     
     // Antes de COMMIT, ejecutar flush
     t_instruction flush_inst;
@@ -474,18 +365,12 @@ void ejecutar_commit(t_query_context* contexto, t_instruction* inst) {
     // Serializar opp COMMIT
     t_buffer* buffer = serializar_commit_tag(contexto->query_id, inst->file_name, inst->tag_name);
     
-    log_info(logger, "Query %d: Enviando COMMIT_TAG a Storage para %s:%s (fd_storage=%d)", 
-             contexto->query_id, inst->file_name, inst->tag_name, fd_storage);
-    
     // Enviar al Storage
     crear_y_enviar_paquete(fd_storage, COMMIT_TAG, buffer, logger);
-    
-    log_info(logger, "Query %d: COMMIT_TAG enviado, esperando respuesta...", contexto->query_id);
     
     // Esperar respuesta
     t_opcode respuesta = recibir_opcode(fd_storage);
     printf("Respuesta COMMIT: %d\n", respuesta);
-    fflush(stdout);  // Forzar impresión inmediata
 
     if(respuesta==QUERY_FINALIZADA_ERROR){
         log_error(logger, "Query %d: Error al hacer COMMIT de %s:%s", 
@@ -497,19 +382,9 @@ void ejecutar_commit(t_query_context* contexto, t_instruction* inst) {
         contexto->query_terminada = true;
         buffer_destroy(buffer);
         return;
-    }else if (respuesta == ERROR) {
-        // ERROR puede ser: timeout, desconexión de Storage, o Storage envió ERROR
-        log_error(logger, "Query %d: No se recibió respuesta válida de Storage al hacer COMMIT de %s:%s (posible timeout o desconexión)", 
-                 contexto->query_id, inst->file_name, inst->tag_name);
-        contexto->opcode = QUERY_FINALIZADA_ERROR;
-        contexto->motivo = ERROR_DESCONOCIDO;
-        contexto->query_terminada = true;
-        return;
     }else if (respuesta != OK) {
-        log_error(logger, "Query %d: Respuesta inesperada (%d) al hacer COMMIT de %s:%s", 
-                 contexto->query_id, respuesta, inst->file_name, inst->tag_name);
-        contexto->opcode = QUERY_FINALIZADA_ERROR;
-        contexto->motivo = ERROR_DESCONOCIDO;
+        log_error(logger, "Query %d: Error al hacer COMMIT de %s:%s", 
+                 contexto->query_id, inst->file_name, inst->tag_name);
         contexto->query_terminada = true;
         return;
     }
@@ -521,14 +396,6 @@ void ejecutar_commit(t_query_context* contexto, t_instruction* inst) {
 void ejecutar_flush(t_query_context* contexto, t_instruction* inst) {
     log_info(logger, "## Query %d: - Instrucción realizada: FLUSH", contexto->query_id);
     
-    pthread_mutex_lock(&query_actual.mutex);
-    if (query_actual.parar) {
-        pthread_mutex_unlock(&query_actual.mutex);
-        contexto->query_terminada = true;
-        return;
-    }
-    pthread_mutex_unlock(&query_actual.mutex);
-
     // Hacer flush de las páginas modificadas del File:Tag
     bool resultado = flush_file_tag(contexto->query_id, inst->file_name, inst->tag_name);
     
@@ -545,40 +412,19 @@ void ejecutar_flush(t_query_context* contexto, t_instruction* inst) {
 
 void ejecutar_delete(t_query_context* contexto, t_instruction* inst) {
     log_info(logger, "## Query %d: - Instrucción realizada: DELETE", contexto->query_id);
-
-    pthread_mutex_lock(&query_actual.mutex);
-    if (query_actual.parar) {
-        pthread_mutex_unlock(&query_actual.mutex);
-        contexto->query_terminada = true;
-        return;
-    }
-    pthread_mutex_unlock(&query_actual.mutex);
+    
     // Serializar opp DELETE
     t_buffer* buffer = serializar_delete_tag(contexto->query_id, inst->file_name, inst->tag_name);
     
     // Enviar al Storage
     crear_y_enviar_paquete(fd_storage, ELIMINAR_TAG, buffer, logger);
+    
+    // Esperar respuesta
     t_opcode respuesta = recibir_opcode(fd_storage);
     printf("Respuesta DELETE: %d\n", respuesta);
-    // Esperar respuesta
-    if (respuesta == QUERY_FINALIZADA_ERROR) {
-        t_buffer* buffer = recibir_buffer(fd_storage, logger, true);
-        t_motivo_finalizacion motivo = buffer_read_motivo(buffer);
-        buffer_destroy(buffer);
-        
-        log_error(logger, "Query %d: Error al eliminar %s:%s - Motivo: %s", 
-                 contexto->query_id, inst->file_name, inst->tag_name,
-                 motivo_to_string(motivo));
-        
-        contexto->opcode = QUERY_FINALIZADA_ERROR;
-        contexto->motivo = motivo;
-        contexto->query_terminada = true;
-        return;
-    } else if (respuesta != OK) {
-        log_error(logger, "Query %d: Respuesta inesperada (%d) al eliminar %s:%s", 
-                 contexto->query_id, respuesta, inst->file_name, inst->tag_name);
-        contexto->opcode = QUERY_FINALIZADA_ERROR;
-        contexto->motivo = ERROR_DESCONOCIDO;
+    if (respuesta != OK) {
+        log_error(logger, "Query %d: Error al eliminar %s:%s", 
+                 contexto->query_id, inst->file_name, inst->tag_name);
         contexto->query_terminada = true;
         return;
     }
@@ -589,14 +435,6 @@ void ejecutar_delete(t_query_context* contexto, t_instruction* inst) {
 
 void ejecutar_end(t_query_context* contexto, t_instruction* inst) {
     log_info(logger, "## Query %d: - Instrucción realizada: END", contexto->query_id);
-    
-    pthread_mutex_lock(&query_actual.mutex);
-    if (query_actual.parar) {
-        pthread_mutex_unlock(&query_actual.mutex);
-        contexto->query_terminada = true;
-        return;
-    }
-    pthread_mutex_unlock(&query_actual.mutex);
     
     contexto->query_terminada = true;
     
