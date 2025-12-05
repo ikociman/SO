@@ -61,6 +61,31 @@ echo -e "IP_MASTER=${IP_MASTER}\nPUERTO_MASTER=9001\nLOG_LEVEL=INFO" > query_con
 cat query_control.config
 EOF
 
+    echo ""
+    echo "########################################################"
+    echo "#           Prueba Planificación : FIFO                #"
+    echo "########################################################"
+    echo ""
+    echo "============================  1  ============================"
+    echo "./bin/storage storage.config"
+    echo ""
+    echo "============================  2  ============================"
+    echo "./bin/master master.config"
+    echo ""
+    echo "============================  3  ============================"
+    echo "./bin/worker worker1.config 1"
+    echo "./bin/worker worker2.config 2"
+    echo ""
+    echo "============================  4  ============================"
+    echo "./bin/query_control query_control.config FIFO_1 4"
+    echo "./bin/query_control query_control.config FIFO_2 3"
+    echo "./bin/query_control query_control.config FIFO_3 5"
+    echo "./bin/query_control query_control.config FIFO_4 1"
+    echo ""
+    echo "============================  5  ============================"
+    echo "Cuando termina de ejecutar cancalar todos los modulos y seguir con el 2 de AGING"
+    echo ""
+
 elif [ "$opcion" -eq 2 ]; then
     echo "Opción 2 - AGING [Test 2]"
     
@@ -79,6 +104,31 @@ echo -e "PUERTO_ESCUCHA=9002\nFRESH_START=FALSE\nPUNTO_MONTAJE=/home/utnso/stora
 echo "--- storage.config ---"
 cat storage.config
 EOF
+
+    echo ""
+    echo "########################################################"
+    echo "#           Prueba Planificación : AGING               #"
+    echo "########################################################"
+    echo ""
+    echo "============================  1  ============================"
+    echo "./bin/storage storage.config"
+    echo ""
+    echo "============================  2  ============================"
+    echo "./bin/master master.config"
+    echo ""
+    echo "============================  3  ============================"
+    echo "./bin/worker worker1.config 1"
+    echo "./bin/worker worker2.config 2"
+    echo ""
+    echo "============================  4  ============================"
+    echo "./bin/query_control query_control.config AGING_1 4"
+    echo "./bin/query_control query_control.config AGING_2 3"
+    echo "./bin/query_control query_control.config AGING_3 5"
+    echo "./bin/query_control query_control.config AGING_4 1"
+    echo ""
+    echo "============================  5  ============================"
+    echo "Cuando termina de ejecutar cancalar todos los modulos y seguir con el 3"
+    echo ""
 
 else
     echo "Opción inválida"
