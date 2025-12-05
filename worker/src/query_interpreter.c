@@ -491,9 +491,19 @@ void ejecutar_commit(t_query_context* contexto, t_instruction* inst) {
         contexto->query_terminada = true;
         buffer_destroy(buffer);
         return;
-    }else if (respuesta != OK) {
-        log_error(logger, "Query %d: Error al hacer COMMIT de %s:%s", 
+    }else if (respuesta == ERROR) {
+        // Storage envía ERROR sin motivo específico
+        log_error(logger, "Query %d: Storage respondió ERROR al hacer COMMIT de %s:%s", 
                  contexto->query_id, inst->file_name, inst->tag_name);
+        contexto->opcode = QUERY_FINALIZADA_ERROR;
+        contexto->motivo = ERROR_DESCONOCIDO;
+        contexto->query_terminada = true;
+        return;
+    }else if (respuesta != OK) {
+        log_error(logger, "Query %d: Respuesta inesperada (%d) al hacer COMMIT de %s:%s", 
+                 contexto->query_id, respuesta, inst->file_name, inst->tag_name);
+        contexto->opcode = QUERY_FINALIZADA_ERROR;
+        contexto->motivo = ERROR_DESCONOCIDO;
         contexto->query_terminada = true;
         return;
     }
@@ -544,11 +554,24 @@ void ejecutar_delete(t_query_context* contexto, t_instruction* inst) {
     crear_y_enviar_paquete(fd_storage, ELIMINAR_TAG, buffer, logger);
     
     // Esperar respuesta
-    t_opcode respuesta = recibir_opcode(fd_storage);
-    printf("Respuesta DELETE: %d\n", respuesta);
-    if (respuesta != OK) {
-        log_error(logger, "Query %d: Error al eliminar %s:%s", 
-                 contexto->query_id, inst->file_name, inst->tag_name);
+    if (respuesta == QUERY_FINALIZADA_ERROR) {
+        t_buffer* buffer = recibir_buffer(fd_storage, logger, true);
+        t_motivo_finalizacion motivo = buffer_read_motivo(buffer);
+        buffer_destroy(buffer);
+        
+        log_error(logger, "Query %d: Error al eliminar %s:%s - Motivo: %s", 
+                 contexto->query_id, inst->file_name, inst->tag_name,
+                 motivo_to_string(motivo));
+        
+        contexto->opcode = QUERY_FINALIZADA_ERROR;
+        contexto->motivo = motivo;
+        contexto->query_terminada = true;
+        return;
+    } else if (respuesta != OK) {
+        log_error(logger, "Query %d: Respuesta inesperada (%d) al eliminar %s:%s", 
+                 contexto->query_id, respuesta, inst->file_name, inst->tag_name);
+        contexto->opcode = QUERY_FINALIZADA_ERROR;
+        contexto->motivo = ERROR_DESCONOCIDO;
         contexto->query_terminada = true;
         return;
     }
