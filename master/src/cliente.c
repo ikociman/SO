@@ -23,14 +23,16 @@ void* hilo_cliente(void* arg){
                         if(opcode==ERROR){
                             // Se desconecto el Query Control
                             escucha_cliente=false;
-                            if(pcb->estado==ESTADO_READY){
-                                // Pasar query a exit
-                                log_info (logger, "## Se desconecta un Query Control. Se finaliza la Query %d con prioridad %d. Nivel multiprocesamiento %d",pcb->query_id,pcb->prioridad, list_size(workers));
-                                mover_entre_colas(ESTADO_READY, ESTADO_EXIT, pcb->query_id);
-                                sem_post(&planificar); 
-                            }else if(pcb->estado!=ESTADO_EXIT){
-                                // Desalojar de worker y luego pasar a exit
-                                desalojar_proceso(pcb, true);
+                            if(pcb != NULL && !pcb->query_finalizada){
+                                if(pcb->estado==ESTADO_READY){
+                                    // Pasar query a exit
+                                    log_info (logger, "## Se desconecta un Query Control. Se finaliza la Query %d con prioridad %d. Nivel multiprocesamiento %d",pcb->query_id,pcb->prioridad, list_size(workers));
+                                    mover_entre_colas(ESTADO_READY, ESTADO_EXIT, pcb->query_id);
+                                    sem_post(&planificar); 
+                                }else if(pcb->estado!=ESTADO_EXIT){
+                                    // Desalojar de worker y luego pasar a exit
+                                    desalojar_proceso(pcb, true);
+                                }
                             }
                         }else{
                             log_error(logger, "ACA PASO ALGO PARANORMAL LOKITA!");
@@ -101,10 +103,10 @@ void* hilo_cliente(void* arg){
                                             // REPLANIFICAR                                        
                                             t_buffer* buffer = recibir_buffer(fd, logger, true);
                                             int query_id = buffer_read_int(buffer);
-                                            log_info (logger, "## Se terminó la Query %d en el Worker %s",query_id,worker_struct->id);                                        
-                                            int fd_qc=pcb->socket_query_control;
+                                            log_info (logger, "## Se terminó la Query %d en el Worker %s",query_id,worker_struct->id);
+                                            pcb->query_finalizada = true;                                         
+                                            enviar_opcode(pcb->socket_query_control, QUERY_FINALIZADA_SUCCESS);
                                             mover_entre_colas(ESTADO_EXEC, ESTADO_EXIT, pcb->query_id);
-                                            enviar_opcode(fd_qc, QUERY_FINALIZADA_SUCCESS);
                                             buffer_destroy(buffer);
                                             liberar_worker(worker_struct);
                                         }                                                                                          

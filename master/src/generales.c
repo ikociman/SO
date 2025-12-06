@@ -52,6 +52,7 @@ t_pcb* nuevo_pcb(t_query_handshake* query_control, int QID, int socket_query){
     pcb->worker_fd = -1;
     pcb->query_control_desconectada = false;
     pcb->solicitud_desalojo = false;
+    pcb->query_finalizada = false;
     pcb->worker = NULL;
     if(strcmp(config->planificador, "PRIORIDADES") == 0 && config->tiempo_aging!=0 && pcb->prioridad>0){
         pthread_t hilo_aging;

@@ -21,6 +21,7 @@ typedef struct {
     int64_t timestamp_ingreso_ready;
     bool query_control_desconectada;
     bool solicitud_desalojo;
+    bool query_finalizada;
     t_worker* worker;  // Ahora funciona
 } t_pcb;
 
