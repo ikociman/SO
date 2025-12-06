@@ -16,6 +16,17 @@ typedef struct {
     char* log_level;
 } t_worker_config;
 
+
+typedef struct {
+    bool en_ejecucion;
+    int query_id;
+    int pc_actual;
+    pthread_t hilo;
+    pthread_mutex_t mutex;
+    bool parar;
+} t_query_activa;
+extern t_query_activa query_actual;
+
 // Variables globales
 extern t_log* logger;
 extern t_worker_config* config;
