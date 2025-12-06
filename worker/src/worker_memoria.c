@@ -243,9 +243,11 @@ void* leer_bloque_de_storage(int query_id, char* file_name, char* tag_name, int 
     if(respuesta==QUERY_FINALIZADA_ERROR){
         t_buffer* buffer = recibir_buffer(fd_storage, logger, true);
         t_motivo_finalizacion motivo =buffer_read_motivo(buffer);
+        log_debug(logger, "Motivo recibido de Storage: %s", motivo_to_string(motivo));
         // enviar_error(fd_storage, motivo);
         log_error(logger, "Query %d: Error al leer bloque %d de %s:%s - Motivo: %s", 
                  query_id, numero_bloque, file_name, tag_name, motivo_to_string(motivo));
+        notificar_error_a_master(query_id, motivo);
         buffer_destroy(buffer);
 
         return NULL;

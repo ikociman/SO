@@ -351,6 +351,7 @@ void ejecutar_read(t_query_context* contexto, t_instruction* inst) {
                  contexto->query_id, inst->file_name, inst->tag_name);
         free(contenido);
         contexto->query_terminada = true;
+        //enviar_error_a_master(contexto->query_id, ERROR_FUERA_DE_LIMITE);
         return;
     }
     
